@@ -16,6 +16,10 @@ import { showToast } from "../lib/toast.ts";
 import { SETTINGS_ROUTE_TARGETS } from "../pages/config/route-data.ts";
 import { projectSidebarSessionReference } from "./app-sidebar-agent-session-rows.ts";
 import {
+  filterPinnedRowsByAgent,
+  sidebarAllPinnedSessionRows,
+} from "./app-sidebar-pinned-agent-filter.ts";
+import {
   buildReconciledSidebarZone,
   findSidebarSessionRow,
 } from "./app-sidebar-session-navigation-logic.ts";
@@ -444,11 +448,8 @@ export function personalSidebarZone(host: PersonalNavigationHost, rows: SidebarR
         ? host.sidebarPluginSnapshot
         : null,
   });
-  // Scope sidebar pins without removing saved references or global rail shortcuts.
-  zone.entries = zone.entries.filter(
-    (entry) =>
-      entry.type !== "session" || entry.rail || personalSessionMatchesAgent(host, entry.key),
-  );
+  // Fork: pins of every agent stay listed (upstream #201207 scoped them to the selected agent in
+  // chip mode); the Pinned header filters them by agent instead. Sections keep the agent scope.
   return zone;
 }
 
@@ -551,16 +552,12 @@ export function personalSidebarOwnerProjection(
   });
 }
 
-/** Rendering and selection share archive visibility for personal references. */
+/** Rendering and selection share archive visibility and the agent filter for personal references. */
 export function sidebarPinnedSessionRows(
   zone: SidebarPinZone,
-  archiveVisibility?: ApplicationContext["sessions"]["archiveVisibility"],
+  archiveVisibility?: (key: string) => unknown,
 ): SidebarRecentSession[] {
-  return zone.entries.flatMap((entry) => {
-    const row =
-      entry.type === "session" && !entry.rail ? zone.sessionRows.get(entry.key) : undefined;
-    return row && row.archived !== true && !archiveVisibility?.(row.key) ? [row] : [];
-  });
+  return filterPinnedRowsByAgent(sidebarAllPinnedSessionRows(zone, archiveVisibility));
 }
 
 export function sidebarVisibleRowsInOrder(

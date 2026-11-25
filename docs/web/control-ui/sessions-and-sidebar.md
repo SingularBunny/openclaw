@@ -124,8 +124,10 @@ same agent picker as the rail. Native apps keep their native creation controls.
 
 The agent picker sets the sidebar's agent scope. **My sessions**, a named owner,
 **Involving me**, and **All owners** stay within the selected agent; changing the
-owner never expands the list to other agents. Sidebar pins and personal sections
-also follow that agent scope without removing their saved references. Choose
+owner never expands the list to other agents. Personal sections also follow that
+agent scope without removing their saved references. **Pinned** (fork) lists the
+pins of every agent; when they belong to more than one agent, a filter in its
+header shows **All agents** or one agent's pins, remembered in this browser. Choose
 **Show all** in the agent picker to browse across agents. Explicit rail shortcuts
 remain available across agent selections.
 

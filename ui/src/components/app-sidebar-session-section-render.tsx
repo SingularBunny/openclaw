@@ -3,6 +3,7 @@ import { presenceUserKey } from "../../../src/shared/presence-user.ts";
 import { presenceActivityLabel, presenceViewerLabel } from "../lib/presence-users.ts";
 import { t } from "../lib/reactive/i18n.ts";
 import { renderHoverMarquee } from "../lib/solid/hover-marquee.tsx";
+import { PinnedAgentFilter } from "./app-sidebar-pinned-agent-filter.tsx";
 import type {
   RenderableSessionSection,
   SidebarSessionListHost,
@@ -345,6 +346,7 @@ export function renderSessionSection(params: {
                   {labelText()}
                 </button>
               )}
+              {pinned() ? <PinnedAgentFilter host={host()} /> : undefined}
               {group() || section().id === "ungrouped" ? (
                 <NewSessionLink
                   basePath={host().basePath}

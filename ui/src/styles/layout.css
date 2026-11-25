@@ -3884,3 +3884,27 @@ html.openclaw-native-web-chrome
     opacity: 1;
   }
 }
+
+/* Fork: the agent filter in the Pinned header (All, or one agent with pins). */
+.sidebar-pinned-agent-filter {
+  flex: 0 1 auto;
+  max-width: 45%;
+  min-width: 0;
+  height: 20px;
+  margin-inline-start: auto;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.sidebar-pinned-agent-filter:hover,
+.sidebar-pinned-agent-filter:focus-visible {
+  border-color: var(--border);
+  color: var(--text);
+}

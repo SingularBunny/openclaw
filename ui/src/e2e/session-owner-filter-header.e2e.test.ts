@@ -26,7 +26,7 @@ import {
 const suite = createControlUiE2eSuite({ name: "Control UI toolbar owner filter" });
 
 suite.define(() => {
-  it("intersects owner filters and personal pins with the selected agent until Show all", async () => {
+  it("intersects owner filters with the selected agent until Show all, keeping every pin", async () => {
     await suite.withPage(
       { viewport: { width: 1280, height: 800 }, locale: "en-US" },
       async ({ page }) => {
@@ -97,6 +97,11 @@ suite.define(() => {
         const sidebar = page.locator("openclaw-app-sidebar");
         const row = (index: number) =>
           sidebar.locator(`[data-session-key="${rows[index]!.key}"]`).first();
+        // Fork: pins of every agent stay in Pinned; agent scope applies to the listed sessions.
+        const listed = (index: number) =>
+          sidebar.locator(
+            `xpath=.//*[@data-session-key="${rows[index]!.key}" and not(ancestor::*[@data-session-section="pinned"])]`,
+          );
         const switchAgent = async (id: string) => {
           await sidebar
             .locator(".sidebar-agent-card__main, .sidebar-workspace-header__main")
@@ -144,13 +149,13 @@ suite.define(() => {
           );
           await page.keyboard.press("Escape");
         }
-        await expectBrowser(row(1)).toHaveCount(0);
+        await expectBrowser(listed(1)).toHaveCount(0);
         await expectBrowser(row(4)).toHaveCount(0);
         await expectBrowser(row(3)).toBeVisible();
         await expectBrowser(row(2)).toHaveCount(0);
         await chooseSidebarOwner(page, "all");
         await expectBrowser(row(2)).toBeVisible();
-        await expectBrowser(row(1)).toHaveCount(0);
+        await expectBrowser(listed(1)).toHaveCount(0);
         await chooseSidebarOwner(page, `owner:${other.id}`);
         await expectBrowser(row(2)).toBeVisible();
         await expectBrowser(row(3)).toHaveCount(0);
@@ -161,7 +166,7 @@ suite.define(() => {
         await chooseSidebarOwner(page, `owner:${self.id}`);
         await expectBrowser(row(1)).toBeVisible();
         await expectBrowser(row(4)).toBeVisible();
-        await expectBrowser(row(0)).toHaveCount(0);
+        await expectBrowser(listed(0)).toHaveCount(0);
         await switchAgent("main");
         await expectBrowser(row(0)).toBeVisible();
         await sidebar.locator(".sidebar-agent-card__main").click();
