@@ -103,6 +103,16 @@ export const AgentEntryBaseSchema = z.strictObject({
     .optional(),
   bootstrapMaxChars: z.number().int().positive().optional(),
   bootstrapTotalMaxChars: z.number().int().positive().optional(),
+  /**
+   * Fork: the owner's Claude Code rules and memory index (~/.claude/CLAUDE.md, the project's
+   * CLAUDE.md, ~/.claude/projects/<slug>/memory/MEMORY.md) in embedded-provider prompts.
+   */
+  ownerRules: z
+    .strictObject({
+      enabled: z.boolean().optional(),
+      maxChars: z.number().int().positive().optional(),
+    })
+    .optional(),
   experimental: z
     .strictObject({
       localModelLean: z.boolean().optional(),

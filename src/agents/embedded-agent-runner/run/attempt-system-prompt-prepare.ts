@@ -28,6 +28,7 @@ import {
 } from "../../internal-runtime-context.js";
 import { prepareAgentMemoryPrompt } from "../../memory-prompt-prepare.js";
 import { buildModelToolsUnavailablePrompt } from "../../model-tool-support.js";
+import { loadOwnerRulesContextFiles } from "../../owner-rules-context.js";
 import { prepareProjectMemoryBootstrap } from "../../project-memory-bootstrap.js";
 import { resolveAgentPromptSurfaceForSessionKey } from "../../prompt-surface.js";
 import { resolveAgentRuntimePrompt } from "../../runtime-prompt.js";
@@ -412,6 +413,18 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
     buildModelToolsUnavailablePrompt(params.modelToolsEnabled),
   ]);
 
+  // Fork: the owner's Claude Code rules and memory index for models that do not read them.
+  const ownerRulesContextFiles =
+    params.isRawModelRun || effectivePromptMode === "none"
+      ? []
+      : await loadOwnerRulesContextFiles({
+          config: attempt.config,
+          agentId: params.setup.sessionAgentId,
+          projectDir: params.setup.effectiveCwd || params.setup.effectiveWorkspace,
+          loadedContextFiles: params.bootstrap.contextFiles,
+        });
+  assertPreparationCurrent();
+
   const promptInputs: Parameters<typeof buildAttemptSystemPrompt>[0] = {
     isRawModelRun: params.isRawModelRun,
     transformSystemPrompt: (systemPrompt) =>
@@ -461,7 +474,9 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
       // oxlint-disable-next-line unicorn/no-array-sort -- The materialized set array is private.
       capabilityToolNames: [...params.capabilityToolNames].sort(),
       tools: params.effectiveTools,
-      contextFiles: params.bootstrap.contextFiles,
+      contextFiles: ownerRulesContextFiles.length
+        ? [...params.bootstrap.contextFiles, ...ownerRulesContextFiles]
+        : params.bootstrap.contextFiles,
       bootstrapMode: params.bootstrap.bootstrapMode,
       bootstrapTruncationNotice: buildBootstrapPromptWarningNotice(
         params.bootstrap.bootstrapPromptWarning.lines,

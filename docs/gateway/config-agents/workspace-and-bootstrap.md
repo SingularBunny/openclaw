@@ -152,6 +152,37 @@ Max total characters injected across all workspace bootstrap files. Default: `60
 Per-agent override: `agents.entries.*.bootstrapTotalMaxChars`. Omitted values
 inherit `agents.defaults.bootstrapTotalMaxChars`.
 
+## `agents.defaults.ownerRules` (fork)
+
+Models that run inside OpenClaw (OpenRouter, DeepSeek, Groq, Hugging Face, llama.cpp, any provider
+on an API key) also get the owner's rules and memory that Claude Code keeps. After the workspace
+bootstrap files, Project Context lists:
+
+- `~/.claude/CLAUDE.md`, the owner's global rules;
+- the project's `CLAUDE.md` in the session's working folder (`agents.defaults.cwd`, else the
+  workspace), unless that folder's `AGENTS.md` is already loaded;
+- the project's Claude Code memory index `~/.claude/projects/<slug>/memory/MEMORY.md`, where
+  `<slug>` is the folder's absolute path with every character other than a Latin letter or a digit
+  replaced by `-`;
+- **Owner rules**: read the memory files that concern the task, save each lesson the owner gives
+  as a memory file in that folder (front matter `name`, `description`, `metadata.type: feedback`,
+  then the rule, **Why** and **How to apply**) with one line in `MEMORY.md`, and call a task done
+  only after checking the real goal where the owner sees it.
+
+A missing file is skipped; nothing is added when the home folder has no `.claude` folder. The
+files share `maxChars` (default `24000`); a file over the rest of the budget is cut with a note
+naming it. The text sits in the cached prompt prefix and changes only when the files change.
+Claude CLI and ACP agents (Junie, Codex, Claude Code through acpx) read their own files and do
+not get it. On by default:
+
+```json5
+{
+  agents: { defaults: { ownerRules: { enabled: true, maxChars: 24000 } } },
+}
+```
+
+Per-agent override: `agents.entries.*.ownerRules`.
+
 ## Per-agent bootstrap profile overrides
 
 Use per-agent bootstrap profile overrides when one agent needs different prompt

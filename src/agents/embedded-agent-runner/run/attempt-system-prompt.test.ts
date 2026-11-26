@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import {
   prependSystemPromptAdditionAfterCacheBoundary,
   splitSystemPromptRelocatableBoundary,
@@ -750,6 +753,27 @@ describe("buildAttemptSystemPrompt", () => {
       }
     },
   );
+
+  // Fork: embedded-provider runs carry the owner's Claude Code rules; raw runs do not.
+  it("adds the owner's Claude Code rules to embedded prompts, not to raw runs", async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "owner-rules-home-"));
+    try {
+      await fs.mkdir(path.join(home, ".claude"), { recursive: true });
+      await fs.writeFile(path.join(home, ".claude", "CLAUDE.md"), "OWNER_RULE_MARKER");
+      vi.stubEnv("HOME", home);
+      const { prepared } = await preparePermissionPrompt({});
+      expectText(prepared.systemPromptText, [
+        "## ~/.claude/CLAUDE.md",
+        "OWNER_RULE_MARKER",
+        "## Owner rules (loaded by OpenClaw)",
+      ]);
+      const raw = await preparePermissionPrompt({ isRawModelRun: true, suppliedTools: [] });
+      expect(raw.prepared.systemPromptText).not.toContain("OWNER_RULE_MARKER");
+    } finally {
+      vi.unstubAllEnvs();
+      await fs.rm(home, { recursive: true, force: true });
+    }
+  });
 
   it("leaves project annotation guidance to the selected memory plugin", async () => {
     const seenProjectKeys: Array<string | undefined> = [];
