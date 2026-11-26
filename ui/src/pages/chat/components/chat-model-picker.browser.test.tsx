@@ -455,3 +455,71 @@ it("windows a large catalog while keeping keyboard choices and accessible positi
   search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   expect(params.onModelSelect).toHaveBeenCalledWith("example/model-999", "main", undefined);
 });
+
+// Fork (F104): an ACP agent's model group lists every model it offers (Junie: 27), not the
+// first window of rows, and search finds each of them.
+it("renders and finds every model of a long target group (an ACP agent's models)", async () => {
+  const { params, update, open } = mountPicker();
+  const options = Array.from({ length: 27 }, (_, index) => ({
+    value: `v1:12:agent:model-${index}`,
+    label: `Agent model ${String(index).padStart(2, "0")}`,
+  }));
+  const group = (ready: boolean) => ({
+    id: "acpAgentModels",
+    label: "Junie models",
+    errorLabel: "Unavailable",
+    options: ready ? options : [],
+    completion: {
+      promise: ready ? Promise.resolve(options) : new Promise<typeof options>(() => {}),
+    },
+  });
+  const agents = {
+    id: "acpAgents",
+    label: "Agents",
+    errorLabel: "",
+    options: [{ value: "junie", label: "Junie" }],
+    completion: { promise: Promise.resolve([{ value: "junie", label: "Junie" }]) },
+  };
+  // Several providers with long catalogs above, as in a real Gateway.
+  params.modelOptions = [
+    ...params.modelOptions,
+    ...["p1", "p2", "p3", "p4", "p5", "p6"].flatMap((provider) =>
+      Array.from({ length: 60 }, (_, index) => modelOption(provider, `m${index}`)),
+    ),
+  ];
+  // The agent's models arrive after the picker opened, as acpx.chat.models.get answers, and
+  // each later read publishes a new group with the same rows.
+  params.targetGroups = [group(false), agents];
+  params.onTargetSelect = vi.fn();
+  update();
+  await open();
+  for (let read = 0; read < 3; read += 1) {
+    params.targetGroups = [group(true), agents];
+    update();
+    await new Promise(requestAnimationFrame);
+    flush();
+  }
+  const targets = () =>
+    [
+      ...container.querySelectorAll<HTMLElement>(
+        '[data-chat-model-target-group="acpAgentModels"] [data-chat-model-target]:not([hidden])',
+      ),
+    ].map((row) => row.dataset.chatModelTarget);
+  const viewport = container.querySelector<HTMLElement>("[data-chat-model-window]")!;
+  const seen = new Set<string | undefined>();
+  for (let step = 0; step < 40 && seen.size < 27; step += 1) {
+    await vi.waitFor(() => expect(targets().length).toBeGreaterThan(0));
+    targets().forEach((value) => seen.add(value));
+    viewport.scrollTop += 64;
+    viewport.dispatchEvent(new Event("scroll"));
+    await new Promise(requestAnimationFrame);
+    flush();
+  }
+  expect(seen.size).toBe(27);
+  const search = getSearch();
+  search.focus();
+  search.value = "Agent model 26";
+  search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  flush();
+  await vi.waitFor(() => expect(targets()).toEqual(["v1:12:agent:model-26"]));
+});
