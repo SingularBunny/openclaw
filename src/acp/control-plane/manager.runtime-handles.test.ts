@@ -35,6 +35,37 @@ describe("AcpSessionManager runtime handles", () => {
     });
   }
 
+  // Fork: a running turn holds the session actor to its end; status reads that only need the
+  // runtime's own record (an ACP agent's advertised models) must not wait behind it.
+  it("peeks the running turn's runtime status while getSessionStatus waits for the turn", async () => {
+    const f = fixture();
+    expect(await f.manager.peekLiveRuntimeStatus(f.target)).toBeUndefined();
+    const entered = createDeferred();
+    const release = createDeferred();
+    f.runTurn.mockImplementation(async function* () {
+      entered.resolve();
+      await release.promise;
+      yield { type: "done" };
+    });
+    f.getStatus.mockResolvedValue({
+      summary: "busy",
+      models: { currentModelId: "m1", availableModelIds: ["m1", "m2"] },
+    });
+    const turn = f.run("long");
+    await entered.promise;
+    let queuedSettled = false;
+    const queued = f.manager.getSessionStatus(f.target).finally(() => {
+      queuedSettled = true;
+    });
+    await expect(f.manager.peekLiveRuntimeStatus(f.target)).resolves.toMatchObject({
+      models: { availableModelIds: ["m1", "m2"] },
+    });
+    expect(queuedSettled).toBe(false);
+    release.resolve();
+    await turn;
+    await expect(queued).resolves.toMatchObject({ runtimeStatus: { summary: "busy" } });
+  });
+
   it("reuses idle handles across policy edits but replaces a changed backend owner", async () => {
     const f = fixture();
     const allowlistCfg = {

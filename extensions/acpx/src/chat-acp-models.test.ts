@@ -20,17 +20,18 @@ const TARGET = "agent:junie:acp:123";
 function setup(runtimeStatus?: unknown) {
   const handlers = new Map<string, Handler>();
   const manager = {
-    getSessionStatus: vi.fn(async () => ({
+    getSessionStatus: vi.fn(async (): Promise<unknown> => ({
       runtimeStatus,
       runtimeOptions: { model: "chosen-model" },
     })),
+    peekLiveRuntimeStatus: vi.fn(async (): Promise<unknown> => undefined),
     setSessionConfigOption: vi.fn(async (params: { value: string }) => ({ model: params.value })),
   };
   const api = {
     registerGatewayMethod: (name: string, handler: Handler) => handlers.set(name, handler),
     runtime: { config: { current: () => ({ acp: {} }) } },
   };
-  registerChatAcpModels(api as never, () => manager as never);
+  registerChatAcpModels(api as never, () => manager as never, 20);
   const call = async (name: string, params: Record<string, unknown>) => {
     const respond = vi.fn();
     await handlers.get(name)!({ params, respond });
@@ -83,6 +84,54 @@ describe("ACP agent models for the chat model picker", () => {
     expect(manager.getSessionStatus).toHaveBeenCalledWith(
       expect.objectContaining({ sessionKey: TARGET }),
     );
+  });
+
+  // A running turn holds the ACP session until it ends; the queued status read waited minutes.
+  it("answers from the live runtime while a turn holds the session, without the queued read", async () => {
+    bind();
+    const { manager, call } = setup();
+    manager.getSessionStatus.mockImplementation(() => new Promise(() => {}));
+    const advertised = Array.from({ length: 27 }, (_, index) => ({ modelId: `m${index}` }));
+    manager.peekLiveRuntimeStatus.mockResolvedValue({
+      models: { currentModelId: "m3", availableModels: advertised },
+    });
+    const [ok, payload] = await call("acpx.chat.models.get", { sessionKey: "agent:main:main" });
+    expect(ok).toBe(true);
+    expect((payload as { models: { models: unknown[] } }).models.models).toHaveLength(27);
+    expect(payload).toMatchObject({ models: { current: "m3" } });
+    expect(payload).not.toHaveProperty("models.stale");
+    expect(manager.getSessionStatus).not.toHaveBeenCalled();
+  });
+
+  it("serves the last list as stale while the queued read waits, then the fresh one", async () => {
+    bind();
+    const { manager, call } = setup({
+      models: { currentModelId: "m1", availableModels: [{ modelId: "m1" }, { modelId: "m2" }] },
+    });
+    await call("acpx.chat.models.get", { sessionKey: "agent:main:main" });
+    let finish: (value: unknown) => void = () => {};
+    manager.getSessionStatus.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const [ok, payload] = await call("acpx.chat.models.get", { sessionKey: "agent:main:main" });
+    expect(ok).toBe(true);
+    expect(payload).toMatchObject({
+      models: { current: "m1", models: [{ id: "m1" }, { id: "m2" }], stale: true },
+    });
+    finish({
+      runtimeStatus: { models: { currentModelId: "m2", availableModelIds: ["m1", "m2", "m3"] } },
+    });
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    manager.getSessionStatus.mockImplementation(() => new Promise(() => {}));
+    const [, later] = await call("acpx.chat.models.get", { sessionKey: "agent:main:main" });
+    expect(later).toMatchObject({
+      models: { current: "m2", models: [{ id: "m1" }, { id: "m2" }, { id: "m3" }], stale: true },
+    });
   });
 
   it("falls back to the chosen runtime model and reports no list when none is advertised", async () => {

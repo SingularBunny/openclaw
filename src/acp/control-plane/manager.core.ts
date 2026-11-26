@@ -36,7 +36,7 @@ import {
   type RuntimeOptionCommandServices,
 } from "./manager.runtime-options-commands.js";
 import { runManagerStartupIdentityReconcile } from "./manager.startup-identity-reconcile.js";
-import { runManagerGetSessionStatus } from "./manager.status.js";
+import { peekManagerLiveRuntimeStatus, runManagerGetSessionStatus } from "./manager.status.js";
 import { holdAcpTurnLiveness, markAcpTurnExecuting } from "./manager.turn-liveness.js";
 import { runManagerTurn } from "./manager.turn-runner.js";
 import {
@@ -294,6 +294,11 @@ export class AcpSessionManager {
         }),
       params.signal,
     );
+  }
+
+  /** Fork: a live handle's runtime status without the actor queue; see peekManagerLiveRuntimeStatus. */
+  peekLiveRuntimeStatus(params: Parameters<typeof peekManagerLiveRuntimeStatus>[0]) {
+    return peekManagerLiveRuntimeStatus(params, this.activeTurnBySession, this.runtimeHandles);
   }
 
   async setSessionRuntimeMode(params: {

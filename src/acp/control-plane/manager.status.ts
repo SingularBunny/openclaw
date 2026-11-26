@@ -1,16 +1,47 @@
 import { resolveSessionIdentityFromMeta } from "@openclaw/acp-core/runtime/session-identity";
-import type { AcpRuntimeStatus } from "@openclaw/acp-core/runtime/types";
+import type {
+  AcpRuntime,
+  AcpRuntimeHandle,
+  AcpRuntimeStatus,
+} from "@openclaw/acp-core/runtime/types";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { withAcpRuntimeErrorBoundary } from "../runtime/errors.js";
 import { resolveManagerRuntimeCapabilities } from "./manager.runtime-controls.js";
+import type { ManagerRuntimeHandleCache } from "./manager.runtime-handle-cache.js";
 import type {
   AcpSessionStatus,
   EnsureManagerRuntimeHandle,
   ReconcileManagerRuntimeSessionIdentifiers,
   ResolveManagerSessionAsync,
 } from "./manager.types.js";
-import { assertCurrentAcpActor, requireReadySessionMeta } from "./manager.utils.js";
+import {
+  acpSessionActorKey,
+  assertCurrentAcpActor,
+  requireReadySessionMeta,
+  resolveAcpSessionTarget,
+} from "./manager.utils.js";
 import { resolveRuntimeOptionsFromMeta } from "./runtime-options.js";
+
+/**
+ * Fork: the runtime status of a session with a live runtime handle (its running turn's, else the
+ * cached one), read without queueing on the session actor. `getSessionStatus` waits for the actor,
+ * which a running turn holds to its end, so status reads (an ACP agent's advertised models for the
+ * Control UI's model picker) waited minutes. Undefined when no runtime is attached or it cannot
+ * report status; read-only, so it does not reconcile identifiers or touch session metadata.
+ */
+export async function peekManagerLiveRuntimeStatus(
+  params: { cfg: OpenClawConfig; sessionKey: string; agentId?: string; signal?: AbortSignal },
+  activeTurns: ReadonlyMap<string, { runtime: AcpRuntime; handle: AcpRuntimeHandle }>,
+  runtimeHandles: Pick<ManagerRuntimeHandleCache, "get">,
+): Promise<AcpRuntimeStatus | undefined> {
+  const target = resolveAcpSessionTarget(params);
+  const live = activeTurns.get(acpSessionActorKey(target)) ?? runtimeHandles.get(target);
+  if (!live?.runtime.getStatus || params.signal?.aborted) {
+    return undefined;
+  }
+  const signal = params.signal;
+  return await live.runtime.getStatus({ handle: live.handle, ...(signal ? { signal } : {}) });
+}
 
 export async function runManagerGetSessionStatus(params: {
   assertActive?: () => void;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const { switchChatModel } = vi.hoisted(() => ({ switchChatModel: vi.fn() }));
 
@@ -9,6 +9,7 @@ import {
   adoptChatPickerModel,
   createChatHandoffController,
   findPromptBefore,
+  ensureChatAcpModels,
   followChatBindingCommand,
   handOffChat,
   isRefusalHandedOff,
@@ -51,6 +52,7 @@ function createChat(options: { model?: string; agents?: string[]; failSpawn?: bo
   const sent: string[] = [];
   const requests: Array<[string, unknown]> = [];
   let agentModel = "m1";
+  const agentModelsRead = { stale: false };
   const state = {
     sessionKey: SESSION,
     connected: true,
@@ -77,6 +79,7 @@ function createChat(options: { model?: string; agents?: string[]; failSpawn?: bo
               agent: "junie",
               current: agentModel,
               models: [{ id: "m1", name: "One" }, { id: "m2" }],
+              ...(agentModelsRead.stale ? { stale: true } : {}),
             },
           };
         }
@@ -114,7 +117,13 @@ function createChat(options: { model?: string; agents?: string[]; failSpawn?: bo
     state.sessions.state.modelOverrides[SESSION] = model;
     return true;
   });
-  return { state: state as unknown as ChatPageHost & typeof state, info, sent, requests };
+  return {
+    state: state as unknown as ChatPageHost & typeof state,
+    info,
+    sent,
+    requests,
+    agentModelsRead,
+  };
 }
 
 afterEach(() => {
@@ -268,6 +277,46 @@ describe("chat handoff", () => {
     expect(readChatAcpModels(state)?.current).toBe("m2");
     expect(await setChatAcpModel(state, "bad")).toBe(false);
     expect(readChatAcpModels(state)?.current).toBe("m2");
+  });
+});
+
+describe("ACP agent models re-read", () => {
+  // Fork: a list the Gateway served stale (a turn held the session) or a failed read is re-read
+  // on a later render; a ready list now and then, so an early partial list does not stay.
+  it("re-reads a stale list soon and a ready one after a minute", async () => {
+    const { state, info, requests, agentModelsRead } = createChat({ agents: ["junie"] });
+    info.binding = { agent: "junie", targetSessionKey: "agent:main:acp:1" };
+    await refreshChatHandoffInfo(state);
+    const reads = () => requests.filter(([method]) => method === "acpx.chat.models.get").length;
+    const settle = () =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    onTestFinished(() => clock.mockRestore());
+    agentModelsRead.stale = true;
+    ensureChatAcpModels(state);
+    await settle();
+    expect(reads()).toBe(1);
+    expect(readChatAcpModels(state)).toMatchObject({ status: "ready", stale: true });
+    ensureChatAcpModels(state);
+    await settle();
+    expect(reads()).toBe(1);
+    now += 5_000;
+    agentModelsRead.stale = false;
+    ensureChatAcpModels(state);
+    await settle();
+    expect(reads()).toBe(2);
+    expect(readChatAcpModels(state)?.stale).toBeUndefined();
+    now += 30_000;
+    ensureChatAcpModels(state);
+    await settle();
+    expect(reads()).toBe(2);
+    now += 30_000;
+    ensureChatAcpModels(state);
+    await settle();
+    expect(reads()).toBe(3);
   });
 });
 

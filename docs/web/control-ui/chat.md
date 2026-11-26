@@ -552,7 +552,10 @@ buttons, for any model or ACP agent:
   advertised for its session (ACP `models` or a model config option), with the current one marked, and
   the picker button reads **<agent> · <model>**. Choosing one is `/acp model <id>`
   (`acpx.chat.models.get` / `acpx.chat.models.set`; reading them starts no turn). An agent that
-  advertises no models shows no such group; `/acp model <id>` still works there.
+  advertises no models shows no such group; `/acp model <id>` still works there. The list also
+  answers while the agent runs a turn: it is read from the agent's live session record, or the last
+  list read for the session is shown (`stale`) and re-read a few seconds later; a shown list is
+  re-read about once a minute.
 
 The switch runs the same commands you would type, so their replies (and any reason a bind failed,
 such as an agent missing from `acp.allowedAgents`) show in the chat, and a failed switch also says why

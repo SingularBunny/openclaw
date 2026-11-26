@@ -152,7 +152,17 @@ export type ChatAcpModelsState = {
   current: string | null;
   models: { id: string; name?: string }[];
   error?: string;
+  /** The Gateway answered with its last list because a running turn delayed a fresh read. */
+  stale?: boolean;
+  /** When this list was read (ms); later renders re-read it, see ACP_MODELS_REREAD_MS. */
+  readAt?: number;
 };
+
+/**
+ * Fork: how long a list stays without a re-read. A stale or failed one is re-read soon; a ready one
+ * now and then, so a list read before the agent advertised all its models does not stay for good.
+ */
+const ACP_MODELS_REREAD_MS = { ready: 60_000, retry: 5_000 } as const;
 
 const acpModelsByHost = new WeakMap<object, Map<string, ChatAcpModelsState>>();
 
@@ -185,7 +195,7 @@ export async function refreshChatAcpModels(
   }
   try {
     const result = await state.client.request<{
-      models?: { current?: unknown; models?: unknown } | null;
+      models?: { current?: unknown; models?: unknown; stale?: unknown } | null;
     }>(CHAT_ACP_MODELS_GET_METHOD, { sessionKey });
     const models = Array.isArray(result?.models?.models)
       ? (result.models.models as unknown[]).flatMap((entry) => {
@@ -196,7 +206,14 @@ export async function refreshChatAcpModels(
         })
       : [];
     const current = typeof result?.models?.current === "string" ? result.models.current : null;
-    storeAcpModels(state, sessionKey, { target, status: "ready", current, models });
+    storeAcpModels(state, sessionKey, {
+      target,
+      status: "ready",
+      current,
+      models,
+      ...(result?.models?.stale === true ? { stale: true } : {}),
+      readAt: Date.now(),
+    });
   } catch (error) {
     storeAcpModels(state, sessionKey, {
       target,
@@ -204,6 +221,7 @@ export async function refreshChatAcpModels(
       current: previous?.current ?? null,
       models: previous?.models ?? [],
       error: String(error),
+      readAt: Date.now(),
     });
   }
   return readChatAcpModels(state, sessionKey);
@@ -211,13 +229,25 @@ export async function refreshChatAcpModels(
 
 const pendingAcpModels = new WeakMap<object, Set<string>>();
 
-/** Loads the bound agent's models once per bound ACP session. */
+/**
+ * Loads the bound agent's models per bound ACP session, and re-reads them on a later render once the
+ * list is older than ACP_MODELS_REREAD_MS (sooner when it was stale or failed).
+ */
 export function ensureChatAcpModels(state: ChatPageHost, sessionKey = state.sessionKey) {
   const target = readChatHandoffInfo(state, sessionKey)?.binding?.targetSessionKey;
   const pending = pendingAcpModels.get(state) ?? new Set<string>();
   pendingAcpModels.set(state, pending);
   const key = `${sessionKey}\u0000${target}`;
-  if (!target || readChatAcpModels(state, sessionKey)?.target === target || pending.has(key)) {
+  const known = readChatAcpModels(state, sessionKey);
+  const fresh =
+    known !== undefined &&
+    known.target === target &&
+    (known.status === "loading" ||
+      Date.now() - (known.readAt ?? 0) <
+        (known.status === "ready" && !known.stale
+          ? ACP_MODELS_REREAD_MS.ready
+          : ACP_MODELS_REREAD_MS.retry));
+  if (!target || fresh || pending.has(key)) {
     return;
   }
   pending.add(key);

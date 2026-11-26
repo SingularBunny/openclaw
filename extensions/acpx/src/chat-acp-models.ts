@@ -4,6 +4,12 @@
  * bound ACP session (ACP `models` or a config option of category "model"; acpx keeps them in its
  * session record, so no turn is started); `acpx.chat.models.set` sets one through the same session
  * manager call as `/acp model`. Nothing here is agent-specific.
+ *
+ * A running turn holds the ACP session's actor until it ends, and the manager's status read queues
+ * behind it (minutes for a long Junie turn, the picker stuck on "Loading models…"). So the list is
+ * read first from the live runtime without the queue, then from the queued status read for at most
+ * STATUS_WAIT_MS, then from the last list read for that session (`stale: true`) while the queued
+ * read finishes in the background.
  */
 import { getAcpSessionManager } from "openclaw/plugin-sdk/acp-runtime";
 import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
@@ -18,12 +24,19 @@ export type ChatAcpModels = {
   current: string | null;
   /** Empty when the agent advertises no models (then only `/acp model <id>` can set one). */
   models: ChatAcpModel[];
+  /** The last list read for this session, served while a running turn delays a fresh read. */
+  stale?: true;
 };
 
 type SessionManager = Pick<
   ReturnType<typeof getAcpSessionManager>,
   "getSessionStatus" | "setSessionConfigOption"
->;
+> &
+  Partial<Pick<ReturnType<typeof getAcpSessionManager>, "peekLiveRuntimeStatus">>;
+
+/** How long a get waits for the queued status read before it answers from the last list. */
+export const STATUS_WAIT_MS = 2_000;
+const MAX_REMEMBERED_SESSIONS = 500;
 
 const MAX_FIELD_CHARS = 512;
 
@@ -84,8 +97,59 @@ function readParams(params: Record<string, unknown>, allowed: readonly string[])
 export function registerChatAcpModels(
   api: OpenClawPluginApi,
   manager: () => SessionManager = getAcpSessionManager,
+  statusWaitMs = STATUS_WAIT_MS,
 ): void {
   const cfg = () => api.runtime.config.current() as OpenClawConfig;
+  // The last list read per ACP session key, for answers while a running turn holds the session.
+  const lastRead = new Map<string, ChatAcpModels>();
+  const remember = (sessionKey: string, models: ChatAcpModels) => {
+    lastRead.delete(sessionKey);
+    lastRead.set(sessionKey, models);
+    if (lastRead.size > MAX_REMEMBERED_SESSIONS) {
+      lastRead.delete(lastRead.keys().next().value!);
+    }
+    return models;
+  };
+  const readModels = async (agent: string, sessionKey: string): Promise<ChatAcpModels> => {
+    // 1. The live runtime's record, without queueing behind a running turn.
+    const live = await manager()
+      .peekLiveRuntimeStatus?.({ cfg: cfg(), sessionKey })
+      .catch(() => undefined);
+    const peeked = readAdvertisedAcpModels(live);
+    if (peeked.models.length > 0) {
+      return remember(sessionKey, {
+        agent,
+        current: peeked.current ?? lastRead.get(sessionKey)?.current ?? null,
+        models: peeked.models,
+      });
+    }
+    // 2. The manager's status read (queued on the session); 3. the last list while it waits.
+    const queued = manager()
+      .getSessionStatus({ cfg: cfg(), sessionKey })
+      .then((status) => {
+        const advertised = readAdvertisedAcpModels(status.runtimeStatus);
+        const chosen = readString(status.runtimeOptions?.model);
+        return remember(sessionKey, {
+          agent,
+          current: advertised.current ?? chosen ?? null,
+          models: advertised.models,
+        });
+      });
+    const last = lastRead.get(sessionKey);
+    if (!last) {
+      return await queued;
+    }
+    queued.catch(() => undefined);
+    let timer: NodeJS.Timeout | undefined;
+    const waited = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), statusWaitMs);
+    });
+    try {
+      return (await Promise.race([queued, waited])) ?? { ...last, agent, stale: true };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   api.registerGatewayMethod(
     "acpx.chat.models.get",
     async ({ params, respond }) => {
@@ -103,17 +167,7 @@ export function registerChatAcpModels(
           respond(true, { binding: null, models: null }, undefined);
           return;
         }
-        const status = await manager().getSessionStatus({
-          cfg: cfg(),
-          sessionKey: binding.targetSessionKey,
-        });
-        const advertised = readAdvertisedAcpModels(status.runtimeStatus);
-        const chosen = readString(status.runtimeOptions?.model);
-        const result: ChatAcpModels = {
-          agent: binding.agent,
-          current: advertised.current ?? chosen ?? null,
-          models: advertised.models,
-        };
+        const result = await readModels(binding.agent, binding.targetSessionKey);
         respond(true, { binding, models: result }, undefined);
       } catch (error) {
         respond(false, undefined, { code: "UNAVAILABLE", message: String(error) });
@@ -149,7 +203,12 @@ export function registerChatAcpModels(
           key: "model",
           value: model,
         });
-        respond(true, { agent: binding.agent, model: options.model ?? model }, undefined);
+        const chosen = options.model ?? model;
+        const last = lastRead.get(binding.targetSessionKey);
+        if (last) {
+          remember(binding.targetSessionKey, { ...last, current: chosen });
+        }
+        respond(true, { agent: binding.agent, model: chosen }, undefined);
       } catch (error) {
         respond(false, undefined, { code: "UNAVAILABLE", message: String(error) });
       }
