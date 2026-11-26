@@ -49,7 +49,7 @@ describe("AcpSessionManager runtime handles", () => {
     });
     f.getStatus.mockResolvedValue({
       summary: "busy",
-      models: { currentModelId: "m1", availableModelIds: ["m1", "m2"] },
+      details: { models: { currentModelId: "m1", availableModelIds: ["m1", "m2"] } },
     });
     const turn = f.run("long");
     await entered.promise;
@@ -58,7 +58,7 @@ describe("AcpSessionManager runtime handles", () => {
       queuedSettled = true;
     });
     await expect(f.manager.peekLiveRuntimeStatus(f.target)).resolves.toMatchObject({
-      models: { availableModelIds: ["m1", "m2"] },
+      details: { models: { availableModelIds: ["m1", "m2"] } },
     });
     expect(queuedSettled).toBe(false);
     release.resolve();

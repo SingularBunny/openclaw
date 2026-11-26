@@ -561,6 +561,7 @@ it.each(["chat.history", "chat.startup"] as const)(
       // Fork: a full tail page yields its oldest rows to the running turn's text.
       const bounded = await call({ maxBytes: exactBytes - 1 });
       assert(Array.isArray(bounded.messages), "Expected bounded history messages");
+      assert(Array.isArray(inactive.messages), "Expected full history messages");
       expect(bounded.messages.length).toBeGreaterThan(0);
       expect(bounded.messages.length).toBeLessThan(inactive.messages.length);
       expect(bounded.messages).toEqual(inactive.messages.slice(-bounded.messages.length));
