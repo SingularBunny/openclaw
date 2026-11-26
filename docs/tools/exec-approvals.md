@@ -480,6 +480,26 @@ EOF
 Outside the full-permission Gateway session exception, if the host approvals
 document stays stricter than config, the stricter host policy still wins.
 
+### Allow all in this chat (fork)
+
+An exec approval card of a chat has **Allow all in this chat** next to **Allow once**,
+and the composer of a chat without an ACP agent has a **Commands: Ask / Allow all**
+toggle. While it is on, every command in that chat that would ask is approved once by the
+Gateway, without a card, as if you pressed **Allow once** each time:
+
+- Only commands that would ask: deny rules, `security: "deny"`, the sandbox and the session's
+  filesystem boundary stay as they are. Nothing is added to the allowlist.
+- Only this chat; automation (cron) cards still ask; other chats are untouched.
+- Stored per chat in the Gateway state database, so it survives a Gateway restart, until you
+  switch back to **Ask**.
+- Switching it on needs `operator.admin` (the bar of the Full permission mode); reading it
+  needs `operator.read`. Methods: `exec.approval.chat.get { sessionKey }` and
+  `exec.approval.chat.set { sessionKey, allowAll }`.
+- Approved commands log `allow-all-in-chat` as the resolver.
+
+ACP agents (Junie, Codex, Claude Code through acpx) have their own **Permissions: Ask / Allow all**
+switch for their permission requests; see [ACP agents setup](/tools/acp-agents-setup).
+
 ## Allowlist (per agent)
 
 Allowlists are **per agent**. If multiple agents exist, switch which agent

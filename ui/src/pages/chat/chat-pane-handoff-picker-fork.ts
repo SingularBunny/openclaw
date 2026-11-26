@@ -3,6 +3,7 @@
 // chat-pane-session-controls.ts, an upstream file, so rebases touch only the wiring there.
 import { t } from "../../i18n/index.ts";
 import { buildChatAcpPermissionToggle } from "./chat-acp-permissions.ts";
+import { buildChatExecAllowAllToggle } from "./chat-exec-allow-all.ts";
 import { publishChatGroupController } from "./chat-group-registry.ts";
 import { createChatGroupController } from "./chat-group.ts";
 import { isChatAnsweredByAnother } from "./chat-handoff-registry.ts";
@@ -116,14 +117,19 @@ export function createChatHandoffPicker(params: {
             ...(agentModels?.current ? { model: agentModelLabel(agentModels.current) } : {}),
           }
         : undefined,
-    /** Fork: Ask / Allow all for the bound agent's permission requests. */
+    /**
+     * Fork: Ask / Allow all for the bound agent's permission requests; without an ACP agent, the
+     * same toggle for the chat's exec approvals (any model inside OpenClaw).
+     */
     acpPermissionToggle: (canWrite: boolean) =>
-      buildChatAcpPermissionToggle({
-        state,
-        sessionKey,
-        agentLabel: boundAgent?.kind === "agent" ? handoff.labelOf(boundAgent) : undefined,
-        canWrite: canWrite && ownsRoute(),
-      }),
+      handoff.info?.binding
+        ? buildChatAcpPermissionToggle({
+            state,
+            sessionKey,
+            agentLabel: boundAgent?.kind === "agent" ? handoff.labelOf(boundAgent) : undefined,
+            canWrite: canWrite && ownsRoute(),
+          })
+        : buildChatExecAllowAllToggle({ state, sessionKey }),
     pickerProps: {
       modelPickerTargetGroups: pickerTargetGroups.length > 0 ? pickerTargetGroups : undefined,
       modelPickerTriggerLabel:

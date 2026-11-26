@@ -6,6 +6,8 @@ import type { ChatAcpPermissionToggleProps } from "../chat-acp-permissions.ts";
 
 export function ChatAcpPermissionToggle(props: ChatAcpPermissionToggleProps) {
   const allowAll = () => props.mode === "allow-all";
+  // Fork: the exec-approval variant (a chat a model inside OpenClaw answers) has its own copy.
+  const copy = () => (props.kind === "exec" ? "chat.execAllowAll" : "chat.acpPermissions");
   return (
     <button
       type="button"
@@ -15,13 +17,14 @@ export function ChatAcpPermissionToggle(props: ChatAcpPermissionToggleProps) {
       ]}
       aria-pressed={allowAll() ? "true" : "false"}
       aria-busy={props.pending ? "true" : undefined}
-      aria-label={`${t("chat.acpPermissions.label")}: ${
-        allowAll() ? t("chat.acpPermissions.allowAll") : t("chat.acpPermissions.ask")
+      aria-label={`${t(`${copy()}.label`)}: ${
+        allowAll() ? t(`${copy()}.allowAll`) : t(`${copy()}.ask`)
       }`}
-      title={t(allowAll() ? "chat.acpPermissions.allowAllTitle" : "chat.acpPermissions.askTitle", {
+      title={t(`${copy()}.${allowAll() ? "allowAllTitle" : "askTitle"}`, {
         agent: props.agent,
       })}
-      data-chat-acp-permissions={props.mode}
+      data-chat-acp-permissions={props.kind === "exec" ? undefined : props.mode}
+      data-chat-exec-allow-all={props.kind === "exec" ? props.mode : undefined}
       disabled={props.disabled || props.pending}
       onClick={() => void props.onSelect(allowAll() ? "ask" : "allow-all")}
     >
@@ -29,7 +32,7 @@ export function ChatAcpPermissionToggle(props: ChatAcpPermissionToggleProps) {
         <Icon name={allowAll() ? "shieldAlert" : "hand"} />
       </span>
       <span class="chat-controls__claude-mode-text">
-        {allowAll() ? t("chat.acpPermissions.allowAll") : t("chat.acpPermissions.ask")}
+        {allowAll() ? t(`${copy()}.allowAll`) : t(`${copy()}.ask`)}
       </span>
     </button>
   );

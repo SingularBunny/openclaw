@@ -145,6 +145,30 @@ describe("exec approval card", () => {
     view.unmount();
   });
 
+  // Fork: an exec command of a chat can switch that chat to allow all commands.
+  it("offers Allow all in this chat on a chat's exec command when the owner wires it", async () => {
+    const onAllowAllInChat = vi.fn();
+    const request = approval({
+      kind: "exec",
+      request: { command: "ls", agentId: "main", sessionKey: "agent:main:main" },
+      expiresAtMs: Date.now() + 60_000,
+    });
+    const view = mountUpdatingCard(request, {});
+    const allowAll = () =>
+      view.container.querySelector<HTMLButtonElement>("[data-exec-approval-allow-all-in-chat]");
+    expect(allowAll()).toBeNull();
+    view.update({ onAllowAllInChat });
+    await waitForSolid(() => expect(allowAll()?.textContent).toBe("Allow all in this chat"));
+    allowAll()!.click();
+    expect(onAllowAllInChat).toHaveBeenCalledWith("approval-1");
+    // A request without a chat, or a plugin approval, has no such button.
+    view.update({ approval: { ...request, request: { command: "ls" } } });
+    await waitForSolid(() => expect(allowAll()).toBeNull());
+    view.update({ approval: approval() });
+    await waitForSolid(() => expect(allowAll()).toBeNull());
+    view.unmount();
+  });
+
   it("maps plugin error severity to the danger accent", () => {
     const card = renderCard(approval({ pluginSeverity: "error" }));
     expect(card?.classList.contains("exec-approval-card--severity-danger")).toBe(true);

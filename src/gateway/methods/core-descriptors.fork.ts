@@ -24,6 +24,9 @@ export const FORK_GATEWAY_METHOD_SPECS = [
   ["chat.forget.git.apply", "chat-forget", "operator.admin", "2026.11"],
   ["chat.forget.git.push", "chat-forget", "operator.admin", "2026.11"],
   ["chat.forget.review.apply", "chat-forget", "operator.admin", "2026.11"],
+  // Fork: "Allow all in this chat" for exec approvals; switching it on is admin like Full mode.
+  ["exec.approval.chat.get", null, "operator.read", "2026.11"],
+  ["exec.approval.chat.set", null, "operator.admin", "2026.11"],
   // Fork: maintenance mode pauses new chat turns while admin work (config, plugins) stays open.
   ["gateway.maintenance.status", "maintenance-mode", "operator.read", "2026.11"],
   ["gateway.maintenance.enter", "maintenance-mode", "operator.admin", "2026.11"],

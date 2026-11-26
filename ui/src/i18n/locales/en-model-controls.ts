@@ -64,6 +64,21 @@ const enModelControls = {
         "{agent} does not ask for permission in this chat; plan reviews and other decisions are still asked. Click to be asked again.",
       failed: "Could not change the agent's permissions: {reason}",
     },
+    // Fork: "Allow all in this chat" for commands of a model inside OpenClaw (exec approvals).
+    execAllowAll: {
+      label: "Commands",
+      ask: "Ask",
+      allowAll: "Allow all",
+      askTitle:
+        "Commands that need approval ask in this chat. Click to allow all of them in this chat until you switch back (admin).",
+      allowAllTitle:
+        "Commands that would ask are approved once each in this chat, without a card; deny rules, the sandbox and the session's file boundary still apply. Click to be asked again.",
+      cardButton: "Allow all in this chat",
+      cardTitle:
+        "Allow this command and every later command in this chat without asking, until you switch back in the composer",
+      failed: "Could not change the chat's command approvals: {reason}",
+      noAccess: "this needs operator admin access on a Gateway with exec.approval.chat.set.",
+    },
     // Fork: group chat — members added with "Add to group chat" answer when a message names them.
     group: {
       title: "Group chat",

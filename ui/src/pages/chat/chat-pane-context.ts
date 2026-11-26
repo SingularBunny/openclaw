@@ -36,6 +36,7 @@ import {
   projectChildSessionQuestions,
   reuseQuestionProjection,
 } from "./chat-child-questions.ts";
+import { canSetChatExecAllowAll, setChatExecAllowAll } from "./chat-exec-allow-all.ts";
 import {
   getChatHistoryLoadState,
   isChatHistoryLoading,
@@ -246,6 +247,20 @@ export abstract class ChatPaneContext extends ChatPaneLifecycle {
         overlays && visible
           ? (approvalId: string, decision: ExecApprovalDecision) =>
               overlays.decideApproval(decision, approvalId, inlineApproval ?? undefined)
+          : undefined,
+      // Fork: switch the approval's chat to allow all commands, then allow this one once.
+      onApprovalAllowAllInChat:
+        overlays && visible && canSetChatExecAllowAll(state)
+          ? async (approvalId: string) => {
+              const sessionKey = inlineApproval?.request.sessionKey ?? state.sessionKey;
+              if (await setChatExecAllowAll(state, true, sessionKey)) {
+                await overlays.decideApproval(
+                  "allow-once",
+                  approvalId,
+                  inlineApproval ?? undefined,
+                );
+              }
+            }
           : undefined,
     };
   }

@@ -123,6 +123,8 @@ export type ChatProps = Omit<
       approvalId: string,
       decision: ExecApprovalDecision,
     ) => void | Promise<void>;
+    /** Fork: "Allow all in this chat" on an exec approval card. */
+    onApprovalAllowAllInChat?: (approvalId: string) => void | Promise<void>;
     workspaceConflict?: WorkspaceResultConflict;
     onDismissWorkspaceConflict?: () => void;
     chatMessageMaxWidth?: string | null;

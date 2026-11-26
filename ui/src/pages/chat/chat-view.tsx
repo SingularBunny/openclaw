@@ -169,6 +169,7 @@ function ChatFooterContent(
                 error: input.props.approvalErrors?.get(input.props.inlineApproval!.id) ?? null,
                 variant: "inline",
                 onDecision: input.props.onApprovalDecision!,
+                onAllowAllInChat: input.props.onApprovalAllowAllInChat,
               }}
             />
           </ChatLazyBoundary>
@@ -318,6 +319,7 @@ function ChatComposerView(input: ChatViewInput) {
                   variant: "inline",
                   presentation: "mobile",
                   onDecision: input.props.onApprovalDecision!,
+                  onAllowAllInChat: input.props.onApprovalAllowAllInChat,
                 }}
               />
             </ChatLazyBoundary>

@@ -45,6 +45,8 @@ const SESSION_TARGET_POLICY_BY_METHOD = new Map<string, SessionTargetPolicy>([
   ["sessions.processes.stop", { fields: ["key"], required: true }],
   ["sessions.cliTasks.stop", { fields: ["sessionKey"], required: true }],
   ["chat.refusal.handoff", { fields: ["sessionKey"], required: true }],
+  ["exec.approval.chat.get", { fields: ["sessionKey"], required: true }],
+  ["exec.approval.chat.set", { fields: ["sessionKey"], required: true }],
   ["chat.forget.find", { fields: ["sessionKey"], required: true }],
   ["chat.forget.apply", { fields: ["sessionKey"], required: true }],
   ["chat.forget.git.apply", { fields: ["sessionKey"], required: true }],

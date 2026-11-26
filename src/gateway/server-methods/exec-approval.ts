@@ -56,6 +56,10 @@ import {
   respondPendingApprovalLookupError,
   resolvePendingApprovalRecord,
 } from "./approval-shared.js";
+import {
+  allowExecInChatIfOn,
+  createExecChatAllowAllHandlers,
+} from "./exec-approval-chat-allow-all.js";
 import type { GatewayRequestContext, GatewayRequestHandlers } from "./types.js";
 import { assertValidParams, defineValidatedGatewayHandler } from "./validation.js";
 
@@ -73,6 +77,8 @@ export function createExecApprovalHandlers(
   opts?: { forwarder?: ExecApprovalForwarder; iosPushDelivery?: ExecApprovalIosPushDelivery },
 ): GatewayRequestHandlers {
   return {
+    // Fork: "Allow all in this chat" switch (exec.approval.chat.get / set).
+    ...createExecChatAllowAllHandlers(),
     "exec.approval.get": async (options) => {
       using authority = createApprovalRequestAuthority(options);
       const { params, respond, client, context } = options;
@@ -391,6 +397,12 @@ export function createExecApprovalHandlers(
         if (!registration) {
           return;
         }
+        // Fork: a chat that allows all commands approves this one once, without a card.
+        const allowedInChat = await allowExecInChatIfOn({
+          manager,
+          record,
+          automation: cronExecutionSource !== null,
+        });
         await handlePendingApprovalRequestWithDelivery({
           approvalKind: "exec",
           manager,
@@ -400,7 +412,7 @@ export function createExecApprovalHandlers(
           clientConnId: client?.connId,
           twoPhase,
           requireDeliveryRoute: p.requireDeliveryRoute,
-          suppressDelivery: p.suppressDelivery,
+          suppressDelivery: allowedInChat || p.suppressDelivery,
           // The gateway-derived cron fact wins even when an older in-process
           // caller omits the flag: cron cards belong on approval surfaces only.
           deliverToApprovalClientsOnly:

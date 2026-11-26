@@ -27,6 +27,8 @@ type ChatAcpPermissionsState = {
 };
 
 export type ChatAcpPermissionToggleProps = {
+  /** Fork: "exec" is the same toggle for exec approvals of a chat without an ACP agent. */
+  kind?: "acp" | "exec";
   agent: string;
   mode: ChatAcpPermissionMode;
   pending: boolean;

@@ -9,6 +9,7 @@ import {
 } from "../app/approval-presentation.ts";
 import type { ExecApprovalDecision, ExecApprovalRequest } from "../app/exec-approval.ts";
 import { registerApprovalsEnglish } from "../i18n/locales/en-approvals.ts";
+import { registerModelControlsEnglish } from "../i18n/locales/en-model-controls.ts";
 import { normalizeAgentLabel, resolveAgentTextAvatar } from "../lib/agents/display.ts";
 import { resolveAgentAvatarUrl } from "../lib/avatar.ts";
 import { formatCountdown } from "../lib/format.ts";
@@ -37,6 +38,8 @@ import { AgentIdentityAvatar } from "./solid/identity-avatar.tsx";
 import { KeyboardShortcut } from "./solid/kbd.tsx";
 
 registerEnglishCatalog(registerApprovalsEnglish);
+// Fork: "Allow all in this chat" copy lives with the composer toggle's.
+registerEnglishCatalog(registerModelControlsEnglish);
 
 declare module "@solidjs/web" {
   namespace JSX {
@@ -75,6 +78,8 @@ export type ExecApprovalCardProps = {
   onOpenPending?: () => void;
   renderPendingQueue?: () => SolidJSX.Element;
   onDecision: (approvalId: string, decision: ExecApprovalDecision) => void | Promise<void>;
+  /** Fork: "Allow all in this chat" — allow this command once and stop asking in its chat. */
+  onAllowAllInChat?: (approvalId: string) => void | Promise<void>;
   onDecisionReady?: (decide: ExecApprovalCardProps["onDecision"], deciding: () => boolean) => void;
 };
 
@@ -547,7 +552,30 @@ function ExecApprovalCardContent(
       {active().kind !== "exec" ? props.renderPendingQueue?.() : undefined}
     </>
   );
+  // Fork: an exec command of a chat can also switch that chat to allow all commands.
+  const allowAllInChat = () =>
+    active().kind === "exec" &&
+    props.onAllowAllInChat !== undefined &&
+    Boolean(active().request.sessionKey) &&
+    decisions().includes("allow-once");
   const actions = () => (
+    <>
+      {actionButtons()}
+      <Show when={allowAllInChat()}>
+        <button
+          class="btn btn--ghost btn--sm"
+          type="button"
+          data-exec-approval-allow-all-in-chat=""
+          title={t("chat.execAllowAll.cardTitle")}
+          disabled={!props.connected || props.deciding() || props.busy || !props.canGrant}
+          onClick={() => void props.onAllowAllInChat?.(active().id)}
+        >
+          <span>{t("chat.execAllowAll.cardButton")}</span>
+        </button>
+      </Show>
+    </>
+  );
+  const actionButtons = () => (
     <For each={decisions()}>
       {(decision) => {
         const label = createMemo(() => approvalDecisionLabel(decision, active()));
