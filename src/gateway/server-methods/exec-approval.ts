@@ -78,7 +78,13 @@ export function createExecApprovalHandlers(
 ): GatewayRequestHandlers {
   return {
     // Fork: "Allow all in this chat" switch (exec.approval.chat.get / set).
-    ...createExecChatAllowAllHandlers(),
+    ...createExecChatAllowAllHandlers(undefined, {
+      manager,
+      onResolved: async (event) => {
+        await opts?.forwarder?.handleResolved(event as never);
+        await opts?.iosPushDelivery?.handleResolved?.(event as never);
+      },
+    }),
     "exec.approval.get": async (options) => {
       using authority = createApprovalRequestAuthority(options);
       const { params, respond, client, context } = options;

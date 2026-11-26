@@ -1,18 +1,21 @@
+import { normalizeLowercaseStringOrEmpty } from "@openclaw/normalization-core/string-coerce";
 // Fork: "Allow all in this chat" for exec approvals (models that run inside OpenClaw, Claude CLI
 // under OpenClaw's prompts; ACP agents have their own switch in acpx). While it is on for a chat,
 // a command that would ask there is approved once without a card, as if the user pressed
 // Allow once: exec policy, deny rules, sandbox and the session's filesystem boundary stay as they
 // are, automation (cron) cards still ask, and nothing is added to the allowlist. Stored per chat in
 // the core state store, so it survives a Gateway restart; switching it on takes operator.admin
-// (the bar of the Full permission mode), reading it operator.read.
+// (the bar of the Full permission mode), reading it operator.read. Switching it on also approves
+// once each card of that chat still waiting (not automation), the same as a new command.
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { ErrorCodes, errorShape } from "../../../packages/gateway-protocol/src/index.js";
 import { resolveExecApprovalRequestAllowedDecisions } from "../../infra/exec-approvals.js";
 import { createCorePluginStateKeyedStore } from "../../plugin-state/plugin-state-store.js";
-import type { ExecApprovalManager } from "../exec-approval-manager.js";
+import type { ExecApprovalManager, ExecApprovalRecord } from "../exec-approval-manager.js";
 import { resolveRequestedSessionStoreTarget } from "../session-store-key.js";
-import type { GatewayRequestHandlers } from "./types.js";
+import { broadcastApprovalResolvedEvent } from "./approval-shared.js";
+import type { GatewayRequestContext, GatewayRequestHandlers } from "./types.js";
 
 export const EXEC_CHAT_ALLOW_ALL_RESOLVER = "allow-all-in-chat";
 
@@ -102,6 +105,84 @@ export async function allowExecInChatIfOn(params: {
   return await params.manager.resolve(params.record.id, "allow-once", EXEC_CHAT_ALLOW_ALL_RESOLVER);
 }
 
+type ExecRequest = {
+  sessionKey?: string | null;
+  ask?: string | null;
+  unavailableDecisions?: readonly string[] | null;
+  cronExecutionSource?: unknown;
+};
+
+/** What `exec.approval.chat.set` needs to approve a chat's waiting cards when it is switched on. */
+export type ExecChatAllowAllPending = {
+  manager: Pick<ExecApprovalManager, "listPendingRecords" | "resolve">;
+  /** Channel forwarders and pushes that close the card elsewhere; best effort. */
+  onResolved?: (event: {
+    id: string;
+    decision: "allow-once";
+    resolvedBy: string;
+    ts: number;
+    request: ExecApprovalRecord["request"];
+  }) => Promise<void> | void;
+};
+
+/**
+ * Approves once each pending, non-automation exec approval of the chat whose cards allow it, as
+ * Allow once on each card would: the resolved event closes the cards in every client.
+ */
+export async function approvePendingExecInChat(params: {
+  pending: ExecChatAllowAllPending;
+  sessionKey: string;
+  context: Pick<GatewayRequestContext, "broadcast" | "broadcastToConnIds" | "logGateway"> &
+    Partial<
+      Pick<
+        GatewayRequestContext,
+        "getApprovalClientConnIds" | "approvalEvents" | "approvalWebPushDelivery"
+      >
+    >;
+}): Promise<string[]> {
+  const chat = normalizeLowercaseStringOrEmpty(params.sessionKey);
+  const approved: string[] = [];
+  for (const record of await params.pending.manager.listPendingRecords()) {
+    const request = record.request as ExecRequest;
+    if (
+      !chat ||
+      normalizeLowercaseStringOrEmpty(request.sessionKey ?? "") !== chat ||
+      request.cronExecutionSource ||
+      !resolveExecApprovalRequestAllowedDecisions({
+        ask: request.ask ?? null,
+        unavailableDecisions: request.unavailableDecisions ?? null,
+      }).includes("allow-once") ||
+      !(await params.pending.manager.resolve(record.id, "allow-once", EXEC_CHAT_ALLOW_ALL_RESOLVER))
+    ) {
+      continue;
+    }
+    approved.push(record.id);
+    const event = {
+      id: record.id,
+      decision: "allow-once" as const,
+      resolvedBy: EXEC_CHAT_ALLOW_ALL_RESOLVER,
+      ts: Date.now(),
+      request: record.request,
+    };
+    broadcastApprovalResolvedEvent({
+      approvalKind: "exec",
+      context: params.context as GatewayRequestContext,
+      record,
+      event,
+    });
+    params.context.approvalEvents?.publishResolved("exec", event as never);
+    try {
+      await params.pending.onResolved?.(event);
+      await params.context.approvalWebPushDelivery?.handleResolved(event as never);
+    } catch (error) {
+      params.context.logGateway.warn(
+        `exec approvals: allow all resolve follow-up failed: ${String(error)}`,
+      );
+    }
+  }
+  return approved;
+}
+
 const GetParams = Type.Object(
   {
     sessionKey: Type.String({ minLength: 1, maxLength: 512 }),
@@ -121,6 +202,7 @@ const SetParams = Type.Object(
 /** `exec.approval.chat.get { sessionKey }` / `exec.approval.chat.set { sessionKey, allowAll }`. */
 export function createExecChatAllowAllHandlers(
   store: ExecChatAllowAllStore = execChatAllowAll,
+  pending?: ExecChatAllowAllPending,
 ): GatewayRequestHandlers {
   return {
     "exec.approval.chat.get": async ({ params, respond, context }) => {
@@ -171,10 +253,24 @@ export function createExecChatAllowAllHandlers(
       }
       try {
         await store.set(target.value.sessionKey, params.allowAll);
+        // Cards already waiting in this chat get the same answer a new command would.
+        const approved =
+          params.allowAll && pending
+            ? await approvePendingExecInChat({
+                pending,
+                sessionKey: target.value.sessionKey,
+                context,
+              })
+            : [];
         context.logGateway.info(
-          `exec approvals: allow all in chat ${params.allowAll ? "on" : "off"}: session=${target.value.sessionKey}`,
+          `exec approvals: allow all in chat ${params.allowAll ? "on" : "off"}: session=${target.value.sessionKey}` +
+            (approved.length > 0 ? ` approved=${approved.length}` : ""),
         );
-        respond(true, { sessionKey: target.value.sessionKey, allowAll: params.allowAll });
+        respond(true, {
+          sessionKey: target.value.sessionKey,
+          allowAll: params.allowAll,
+          ...(approved.length > 0 ? { approved: approved.length } : {}),
+        });
       } catch (error) {
         respond(false, undefined, errorShape(ErrorCodes.UNAVAILABLE, String(error)));
       }

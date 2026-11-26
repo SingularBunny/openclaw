@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { waitForApprovalRequested } from "./approval-request.test-support.js";
 import {
   EXEC_CHAT_ALLOW_ALL_RESOLVER,
   allowExecInChatIfOn,
+  approvePendingExecInChat,
   createExecChatAllowAllHandlers,
   createExecChatAllowAllStore,
   execChatAllowAll,
@@ -126,6 +128,8 @@ describe("exec approvals: Allow all in this chat (fork)", () => {
             nodeId: undefined,
             sessionKey: SESSION,
             agentId: "main",
+            // The 2 s default expires before a cold first request is answered.
+            timeoutMs: 60_000,
           },
         });
         expect(get).toHaveBeenCalledWith(SESSION);
@@ -136,5 +140,92 @@ describe("exec approvals: Allow all in this chat (fork)", () => {
         get.mockRestore();
       }
     });
+  });
+
+  it("switching it on approves once the chat's cards still waiting", async (testContext) => {
+    const fixture = await createExecApprovalFixture(testContext, { preparePersistence: false });
+    return await fixture.run(async () => {
+      const { handlers, broadcasts, respond, context } = fixture;
+      const backing = memoryStore();
+      const set = vi.spyOn(execChatAllowAll, "set").mockImplementation(async () => {});
+      const get = vi.spyOn(execChatAllowAll, "get").mockImplementation(async () => false);
+      try {
+        const { pending } = await waitForApprovalRequested(context, "exec.approval.requested", () =>
+          fixture.track(
+            requestExecApproval({
+              handlers,
+              respond,
+              context,
+              params: {
+                host: "gateway",
+                command: "echo waiting",
+                commandArgv: ["echo", "waiting"],
+                systemRunPlan: undefined,
+                nodeId: undefined,
+                sessionKey: SESSION,
+                agentId: "main",
+                timeoutMs: 60_000,
+              },
+            }),
+          ),
+        );
+        expect(backing.rows.size).toBe(0);
+        const setRespond = vi.fn();
+        await handlers["exec.approval.chat.set"]!({
+          params: { sessionKey: SESSION, allowAll: true },
+          respond: setRespond,
+          context: { ...context, logGateway: { info: vi.fn(), warn: vi.fn() } },
+        } as never);
+        expect(setRespond.mock.calls[0]).toEqual([
+          true,
+          { sessionKey: SESSION, allowAll: true, approved: 1 },
+        ]);
+        await pending;
+        const answer = respond.mock.calls.find(
+          (call) => (call[1] as { decision?: string } | undefined)?.decision !== undefined,
+        );
+        expect(answer?.[1]).toMatchObject({ decision: "allow-once" });
+        expect(broadcasts.map((entry) => entry.event)).toContain("exec.approval.resolved");
+      } finally {
+        set.mockRestore();
+        get.mockRestore();
+      }
+    });
+  });
+
+  it("leaves automation and other chats waiting", async () => {
+    const records = [
+      { id: "mine", request: { sessionKey: SESSION, ask: "on-miss" } },
+      { id: "cron", request: { sessionKey: SESSION, cronExecutionSource: { jobId: "j" } } },
+      { id: "other", request: { sessionKey: "agent:main:other" } },
+    ];
+    const manager = {
+      listPendingRecords: vi.fn(async () => records as never),
+      resolve: vi.fn(async () => true),
+    };
+    const onResolved = vi.fn();
+    const context = {
+      broadcast: vi.fn(),
+      broadcastToConnIds: vi.fn(),
+      logGateway: { warn: vi.fn() },
+    };
+    const approved = await approvePendingExecInChat({
+      pending: { manager, onResolved },
+      sessionKey: SESSION,
+      context: context as never,
+    });
+    expect(approved).toEqual(["mine"]);
+    expect(manager.resolve).toHaveBeenCalledOnce();
+    expect(manager.resolve).toHaveBeenCalledWith(
+      "mine",
+      "allow-once",
+      EXEC_CHAT_ALLOW_ALL_RESOLVER,
+    );
+    expect(context.broadcast).toHaveBeenCalledWith(
+      "exec.approval.resolved",
+      expect.objectContaining({ id: "mine", decision: "allow-once" }),
+      expect.anything(),
+    );
+    expect(onResolved).toHaveBeenCalledOnce();
   });
 });

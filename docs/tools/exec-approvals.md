@@ -490,6 +490,8 @@ Gateway, without a card, as if you pressed **Allow once** each time:
 - Only commands that would ask: deny rules, `security: "deny"`, the sandbox and the session's
   filesystem boundary stay as they are. Nothing is added to the allowlist.
 - Only this chat; automation (cron) cards still ask; other chats are untouched.
+- Switching it on also answers the cards of this chat that are already waiting, **Allow once**
+  each (not automation cards); they close in every client.
 - Stored per chat in the Gateway state database, so it survives a Gateway restart, until you
   switch back to **Ask**.
 - Switching it on needs `operator.admin` (the bar of the Full permission mode); reading it
