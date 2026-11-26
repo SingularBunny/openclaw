@@ -41,20 +41,23 @@ describe("AppSidebar agent roster pins", () => {
     const childKey = "agent:recent:recent";
     const agents = structuredClone(roster);
     agents.agents.find(({ id }) => id === "working")!.identity = { avatarUrl: avatarRoute };
-    const { sidebar, context } = await mountRoster(
-      agents,
-      agents.agents.flatMap((agent, index) => [
-        thread(agent.id, "pinned", 10 - index, {
-          pinned: true,
-          icon: "⭐",
-          ...(agent.id === "working" ? { childSessions: [childKey] } : {}),
-        }),
-        thread(agent.id, "recent", 5 - index, {
-          icon: "📝",
-          ...(agent.id === "recent" ? { spawnedBy: parentKey } : {}),
-        }),
-      ]),
-    );
+    const rows = agents.agents.flatMap((agent, index) => [
+      thread(agent.id, "pinned", 10 - index, {
+        pinned: true,
+        icon: "⭐",
+        ...(agent.id === "working" ? { childSessions: [childKey] } : {}),
+      }),
+      thread(agent.id, "recent", 5 - index, {
+        icon: "📝",
+        ...(agent.id === "recent" ? { spawnedBy: parentKey } : {}),
+      }),
+    ]);
+    // Chip mode loads only the selected agent's rows; other agents' pins resolve by descriptor
+    // (a real descriptor carries its session id).
+    const otherPins = rows
+      .filter((row) => row.pinned && row.agentId !== "main")
+      .map((row) => Object.assign({}, row, { sessionId: `session-${row.agentId}-pinned` }));
+    const { sidebar, context } = await mountRoster(agents, rows, undefined, otherPins);
     const dom = domProbe(sidebar);
     const entries = [
       "route:usage",
@@ -96,10 +99,23 @@ describe("AppSidebar agent roster pins", () => {
     expect(sessionKeys(sidebar)).toEqual(pinned);
     expect(dom.query("[data-agent-collapse]")).toBeNull();
     await mode(sidebar, "chip");
-    // Saved pins remain intact, but chip mode shows only the selected agent.
-    const chipPins = pinnedKeys(sidebar);
-    expect(chipPins).toEqual(["agent:main:pinned"]);
-    expect(sessionKeys(sidebar)).toEqual([...chipPins, "agent:main:recent"]);
+    // Fork: chip mode still lists every agent's pins in saved order (the agent filter defaults to
+    // All agents); only the sessions below are scoped to the selected agent.
+    await vi.waitFor(async () => {
+      await settleRoster(sidebar);
+      expect(pinnedKeys(sidebar)).toEqual(pinned);
+    });
+    expect(dom.query<HTMLSelectElement>("[data-pinned-agent-filter]")?.value).toBe("");
+    // The sessions below stay the selected agent's (the row window may not draw them in jsdom).
+    expect(
+      sessionKeys(sidebar).filter(
+        (key) => !pinned.includes(key ?? "") && key !== "agent:main:recent",
+      ),
+    ).toEqual([]);
+    expect(
+      dom.query<HTMLAnchorElement>('[data-session-section="ungrouped"] a.sidebar-new-session')
+        ?.search,
+    ).toBe("?agent=main");
     expectChipPin(sidebar);
     expect(sidebar.sidebarEntries).toEqual(entries);
 
