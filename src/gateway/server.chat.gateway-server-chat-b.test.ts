@@ -125,6 +125,7 @@ vi.mock("../plugins/provider-thinking.js", async (importOriginal) => ({
 
 installGatewayTestHooks({ scope: "suite" });
 const FAST_WAIT_OPTS = { timeout: 2_000, interval: 1 } as const;
+const COLD_SEND_WAIT_MS = 30_000;
 function waitForFast<T>(
   callback: () => T | Promise<T>,
   options: { timeout?: number; interval?: number } = {},
@@ -255,9 +256,14 @@ async function startPendingChat(
     context,
     respond: captureChatResponse(responses),
   });
-  await waitForFast(() => {
-    expect(context.dedupe.has(pendingChatSendDedupeKey(params.idempotencyKey))).toBe(true);
-  }, FAST_WAIT_OPTS);
+  // The first chat.send in a fresh worker loads the send pipeline lazily (about 10 s cold), so
+  // a test run alone missed the 2 s fast wait before the reservation appeared.
+  await waitForFast(
+    () => {
+      expect(context.dedupe.has(pendingChatSendDedupeKey(params.idempotencyKey))).toBe(true);
+    },
+    { ...FAST_WAIT_OPTS, timeout: COLD_SEND_WAIT_MS },
+  );
   return { send, responses };
 }
 
