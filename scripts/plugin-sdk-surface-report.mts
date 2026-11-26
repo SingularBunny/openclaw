@@ -303,7 +303,9 @@ export function readPluginSdkSurfaceBudgets(env: NodeJS.ProcessEnv = process.env
       // +19: reconcile the accepted public export inventory after the cron budget update.
       // +8 fork (aiwb): session catalog move/reorder/archive types, ProviderUsageRateLimit and
       // recordProviderUsageRateLimit, ControlUiCronRunProps and ControlUiMessage for the fork's plugins.
-      3851,
+      // +3 fork (aiwb): invalidateProviderUsageOnBalanceError and readProviderUsageInvalidatedAt
+      // (usage stale after "insufficient balance"), and one fork export already over the budget.
+      3854,
       env,
     ),
     publicFunctionExports: readPluginSdkSurfaceBudgetEnv(

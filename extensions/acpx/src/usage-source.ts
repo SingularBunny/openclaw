@@ -5,9 +5,13 @@
  * cached per agent, refreshed in the background one at a time, and served with
  * their age instead of holding the page up.
  */
-import type { ProviderUsageSnapshot } from "openclaw/plugin-sdk/provider-usage";
+import {
+  readProviderUsageInvalidatedAt,
+  type ProviderUsageSnapshot,
+} from "openclaw/plugin-sdk/provider-usage";
 import { resolveAcpxPluginConfig } from "./config.js";
 import { AcpUsageProbeError, runAcpUsageProbe, type AcpUsageProbeParams } from "./usage-probe.js";
+import { acpAgentUsageProviderId } from "./usage-provider-id.js";
 import { parseAcpUsageReply } from "./usage-reply.js";
 
 export const DEFAULT_USAGE_PROBE_TIMEOUT_MS = 30_000;
@@ -49,10 +53,7 @@ type CacheEntry = {
   abort?: AbortController;
 };
 
-/** Usage entry id of an ACP agent; prefixed so it cannot shadow a model provider. */
-export function acpAgentUsageProviderId(agentId: string): string {
-  return `acp-${agentId}`;
-}
+export { acpAgentUsageProviderId } from "./usage-provider-id.js";
 
 function defaultDisplayName(agentId: string): string {
   return agentId.length > 0 ? `${agentId[0]?.toUpperCase()}${agentId.slice(1)}` : agentId;
@@ -234,8 +235,17 @@ export function createAcpAgentUsageSource(
   const cache = new Map<string, CacheEntry>();
   let disposed = false;
 
+  // Fork: a turn of this agent answered "insufficient balance" after the value was read.
+  const isInvalidated = (entry: CacheEntry, target: ProbeTarget) => {
+    const at = readProviderUsageInvalidatedAt(target.provider);
+    return at !== undefined && (entry.observedAt === undefined || at >= entry.observedAt);
+  };
+
   const isFresh = (entry: CacheEntry, target: ProbeTarget) => {
     if (entry.observedAt === undefined || entry.value === undefined) {
+      return false;
+    }
+    if (isInvalidated(entry, target)) {
       return false;
     }
     const ttl = entry.value.error ? FAILED_USAGE_CACHE_TTL_MS : target.cacheTtlMs;
@@ -268,9 +278,15 @@ export function createAcpAgentUsageSource(
 
   const present = (entry: CacheEntry, target: ProbeTarget): ProviderUsageSnapshot => {
     const refreshing = entry.inflight !== undefined;
-    // A failed refresh keeps the last good balance visible, with its age.
-    const shown = entry.value?.error && entry.lastGood ? entry.lastGood : undefined;
-    const value = shown?.value ?? entry.value;
+    // A failed refresh keeps the last good balance visible, with its age; a balance read before
+    // the agent answered "insufficient balance" is not shown.
+    const invalidatedAt = readProviderUsageInvalidatedAt(target.provider);
+    const readAfter = (at?: number) =>
+      invalidatedAt === undefined || (at !== undefined && at > invalidatedAt);
+    const lastGood =
+      entry.lastGood && readAfter(entry.lastGood.observedAt) ? entry.lastGood : undefined;
+    const shown = entry.value?.error && lastGood ? lastGood : undefined;
+    const value = shown?.value ?? (readAfter(entry.observedAt) ? entry.value : undefined);
     const observedAt = shown?.observedAt ?? entry.observedAt;
     if (!value) {
       return {
@@ -315,10 +331,9 @@ export function createAcpAgentUsageSource(
       // A cold cache waits for its probe only while the host still waits.
       const cold = targets
         .map((target) => cache.get(target.agentId))
-        .filter(
-          (entry): entry is CacheEntry => entry?.value === undefined && Boolean(entry?.inflight),
-        )
-        .map((entry) => entry.inflight);
+        .flatMap((entry) =>
+          entry?.value === undefined && entry?.inflight ? [entry.inflight] : [],
+        );
       if (cold.length > 0) {
         const budget = Math.max(0, ctx.timeoutMs - HOST_DEADLINE_MARGIN_MS);
         let timer: NodeJS.Timeout | undefined;

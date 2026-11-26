@@ -13,6 +13,9 @@ title: "Usage tracking"
 - Session-level `/status` and the `session_status` tool fall back to the session's transcript log when the live session snapshot is missing token/model data. That fallback fills missing token/cache counters, can recover the active runtime model label, and prefers the larger prompt-oriented total when session metadata is missing or smaller (`totalTokensFresh !== true`, zero, or below the transcript-derived value). Nonzero live values always win over the fallback.
 
 Provider usage is cached for 60 seconds; set `models.usage.cacheTtlMs` to change this (`0` disables reuse).
+When a turn's provider answers that the account ran out of balance or credits (a 402, "insufficient
+balance", JetBrains' `InsufficientAccountBalance` from an ACP agent), that provider's cached usage is
+dropped at once: it shows as refreshing until a fresh reading arrives, never with the old balance.
 
 ## Where it shows up
 

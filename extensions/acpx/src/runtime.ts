@@ -19,6 +19,7 @@ import {
   type AcpRuntimeStatus,
   type AcpRuntimeTurnResult,
 } from "acpx/runtime";
+import { invalidateProviderUsageOnBalanceError } from "openclaw/plugin-sdk/provider-usage";
 import { redactSensitiveText } from "openclaw/plugin-sdk/security-runtime";
 import { normalizeOptionalLowercaseString as normalizeAgentName } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { sliceUtf16Safe } from "openclaw/plugin-sdk/text-utility-runtime";
@@ -82,6 +83,7 @@ import {
   resolveAcpxSessionResource,
   toAcpxResourceInput,
 } from "./session-owner.js";
+import { acpAgentUsageProviderId } from "./usage-provider-id.js";
 
 type BaseAcpxRuntimeTestOptions = ConstructorParameters<typeof BaseAcpxRuntime>[1];
 type OpenClawAcpxRuntimeOptions = AcpRuntimeOptions & {
@@ -204,6 +206,24 @@ function readAgentFromSessionKey(sessionKey: string | undefined): string | undef
 function readAgentFromHandle(handle: OpenClawRuntimeHandle): string | undefined {
   const decoded = decodeAcpxRuntimeHandleState(handle.runtimeSessionName);
   return normalizeAgentName(decoded?.agent) ?? readAgentFromSessionKey(handle.sessionKey);
+}
+
+/**
+ * Fork: an agent turn that failed with "insufficient balance" (JetBrains Junie's
+ * `InsufficientAccountBalance`, any agent) makes that agent's cached account usage stale, so the
+ * sidebar does not keep its old positive balance.
+ */
+function invalidateAgentUsageOnBalanceError(
+  handle: OpenClawRuntimeHandle,
+  result: AcpRuntimeTurnResult,
+): void {
+  if (result.status !== "failed") {
+    return;
+  }
+  const agent = normalizeAgentName(decodeAcpxRuntimeHandleState(handle.runtimeSessionName)?.agent);
+  if (agent) {
+    invalidateProviderUsageOnBalanceError(acpAgentUsageProviderId(agent), result.error.message);
+  }
 }
 
 function failUnsupportedCodexAcpModel(rawModel: string): never {
@@ -1114,6 +1134,7 @@ export class AcpxRuntime implements CompleteAcpRuntime {
       result: turnPromise.then(({ command, turn }) =>
         withTurnDiagnostics(command, async (): Promise<AcpRuntimeTurnResult> => {
           const result = await turn.result;
+          invalidateAgentUsageOnBalanceError(input.handle, result);
           if (
             result.status !== "failed" ||
             !isCodexAcpCommand(command) ||

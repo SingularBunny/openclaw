@@ -319,3 +319,8 @@ export {
 } from "../infra/provider-usage.fetch.shared.js";
 // Fork: live rate-limit status observed on model turns (Claude CLI `rate_limit_event`).
 export { recordProviderUsageRateLimit } from "../infra/provider-usage.rate-limit.js";
+// Fork: an "insufficient balance" answer marks a provider's (or usage source's) usage stale.
+export {
+  invalidateProviderUsageOnBalanceError,
+  readProviderUsageInvalidatedAt,
+} from "../infra/provider-usage.invalidation.js";

@@ -7,6 +7,10 @@ import {
   type AuthProfileStore,
 } from "../../agents/auth-profiles.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
+import {
+  clearProviderUsageInvalidationsForTest,
+  invalidateProviderUsage,
+} from "../../infra/provider-usage.invalidation.js";
 import type { UsageSummary } from "../../infra/provider-usage.types.js";
 import { createEmptyPluginRegistry } from "../../plugins/registry-empty.js";
 import { resetPluginRuntimeStateForTest, setActivePluginRegistry } from "../../plugins/runtime.js";
@@ -123,6 +127,7 @@ describe("usage.status provider usage cache", () => {
   });
 
   afterEach(() => {
+    clearProviderUsageInvalidationsForTest();
     clearRuntimeAuthProfileStoreSnapshots();
     resetPluginRuntimeStateForTest();
     vi.unstubAllEnvs();
@@ -190,6 +195,42 @@ describe("usage.status provider usage cache", () => {
       expect(mocks.loadSummary).toHaveBeenCalledTimes(selectionChanges ? 2 : 1);
     },
   );
+
+  // Fork: an "insufficient balance" answer makes the cached balance stale at once.
+  it("hides and refreshes a provider's balance after it answered insufficient balance", async () => {
+    const balance = (amount: number) => ({
+      updatedAt: now,
+      providers: [
+        {
+          ...providerDescriptor,
+          windows: [],
+          billing: [{ type: "balance" as const, label: "Balance", amount, unit: "USD" }],
+        },
+      ],
+    });
+    mocks.loadSummary.mockResolvedValueOnce(balance(5)).mockResolvedValueOnce(balance(0));
+    await expect(runUsageStatus()).resolves.toMatchObject({
+      providers: [{ billing: [{ amount: 5 }] }],
+    });
+    now += 1_000;
+    await expect(runUsageStatus()).resolves.toMatchObject({
+      providers: [{ billing: [{ amount: 5 }] }],
+    });
+    expect(mocks.loadSummary).toHaveBeenCalledTimes(1);
+    invalidateProviderUsage("openai", now);
+    now += 1;
+    const masked = (await settledStatus(null)) as UsageSummary;
+    expect(masked.providers[0]).toEqual({
+      provider: "openai",
+      displayName: "OpenAI",
+      windows: [],
+      refreshing: true,
+    });
+    await expect(runUsageStatus()).resolves.toMatchObject({
+      providers: [{ billing: [{ amount: 0 }] }],
+    });
+    expect(mocks.loadSummary).toHaveBeenCalledTimes(2);
+  });
 
   it("asks a still-reading usage source again after a few seconds", async () => {
     const source = { provider: "acp-junie", displayName: "Junie", windows: [] };

@@ -1,5 +1,9 @@
 import type { AuthProfileStore } from "../../agents/auth-profiles.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
+import {
+  isProviderUsageInvalidatedSince,
+  maskInvalidatedProviderUsage,
+} from "../../infra/provider-usage.invalidation.js";
 import { loadProviderUsageSummary } from "../../infra/provider-usage.load.js";
 import { PROVIDER_USAGE_TIMEOUT_MS } from "../../infra/provider-usage.shared.js";
 import { hasPluginUsageSources } from "../../infra/provider-usage.sources.js";
@@ -234,7 +238,11 @@ function resolveProviderUsageCacheRead(params: ProviderUsageCacheParams) {
   const needsRefresh =
     params.forceRefresh === true ||
     !matching ||
-    params.now - matching.refreshedAt >= resolveUsageCacheTtlMs(params.configRef, matching);
+    params.now - matching.refreshedAt >= resolveUsageCacheTtlMs(params.configRef, matching) ||
+    // Fork: a provider answered "insufficient balance" after this snapshot was read.
+    matching.summary.providers.some((provider) =>
+      isProviderUsageInvalidatedSince(provider.provider, matching.refreshedAt),
+    );
   return {
     matching,
     needsRefresh,
@@ -311,7 +319,8 @@ export async function loadUsageStatusStaleWhileRevalidate(options: {
   const refresh = scheduleProviderUsageRefresh(refreshParams);
   if (matching) {
     void refresh.catch(() => {});
-    return matching.summary;
+    // Fork: an invalidated provider shows as refreshing, not with its old balance.
+    return maskInvalidatedProviderUsage(matching.summary, matching.refreshedAt);
   }
   if (params.coldRead !== "refresh-marker") {
     return await refresh;

@@ -1,5 +1,7 @@
 import { createDeferred } from "openclaw/plugin-sdk/extension-shared";
+import { invalidateProviderUsageOnBalanceError } from "openclaw/plugin-sdk/provider-usage";
 import { describe, expect, it, vi } from "vitest";
+import { clearProviderUsageInvalidationsForTest } from "../../../src/infra/provider-usage.invalidation.js";
 import { AcpUsageProbeError, type AcpUsageProbeParams } from "./usage-probe.js";
 import {
   createAcpAgentUsageSource,
@@ -216,6 +218,49 @@ describe("createAcpAgentUsageSource", () => {
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
     await collect(source, config({ command: "usage" }));
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(3));
+  });
+
+  // Fork: a Junie turn answered InsufficientAccountBalance; the cached positive balance must go.
+  it("hides the balance and probes again after the agent answered insufficient balance", async () => {
+    // Invalidation is stamped with the wall clock, as on a real turn.
+    let now = Date.now() - 1_000;
+    const fresh = createDeferred<string>();
+    const run = vi
+      .fn<(params: AcpUsageProbeParams) => Promise<string>>()
+      .mockResolvedValueOnce(REPLY)
+      .mockRejectedValueOnce(new AcpUsageProbeError("timed out", "timeout"))
+      .mockImplementationOnce(() => fresh.promise);
+    const source = createAcpAgentUsageSource({ run, now: () => now });
+    try {
+      await collect(source, config());
+      expect(
+        invalidateProviderUsageOnBalanceError("acp-junie", "Error: InsufficientAccountBalance"),
+      ).toBe(true);
+      now += 2_000;
+      const [hidden] = await collect(source, config());
+      expect(hidden).toEqual({
+        provider: "acp-junie",
+        displayName: "Junie",
+        windows: [],
+        refreshing: true,
+      });
+      // A failing re-probe does not bring the old balance back.
+      await vi.waitFor(async () => {
+        const [entry] = await collect(source, config());
+        expect(entry).toMatchObject({ error: "timed out" });
+        expect(entry).not.toHaveProperty("billing");
+      });
+      now += 60_000;
+      await collect(source, config());
+      expect(run).toHaveBeenCalledTimes(3);
+      fresh.resolve(REPLY.replace("42.50", "1.25"));
+      await vi.waitFor(async () => {
+        const [entry] = await collect(source, config());
+        expect(entry).toMatchObject({ billing: [{ amount: 1.25 }] });
+      });
+    } finally {
+      clearProviderUsageInvalidationsForTest();
+    }
   });
 
   it("aborts running probes on dispose and stops answering", async () => {

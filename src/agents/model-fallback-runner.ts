@@ -1,6 +1,7 @@
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { emitFailoverEvent } from "../infra/diagnostic-events.js";
 import { formatErrorMessage } from "../infra/errors.js";
+import { invalidateProviderUsage } from "../infra/provider-usage.invalidation.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { createLazyImportLoader } from "../shared/lazy-promise.js";
 import {
@@ -652,6 +653,10 @@ async function runWithModelFallbackInternal<T>(
     }
 
     const isKnownFailover = isFailoverError(normalized);
+    // Fork: an out-of-balance answer makes the provider's cached usage (sidebar balance) stale.
+    if (isKnownFailover && normalized.reason === "billing") {
+      invalidateProviderUsage(candidate.provider);
+    }
     if (!isKnownFailover && !hasRemainingCandidate) {
       throw err;
     }

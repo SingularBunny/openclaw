@@ -210,6 +210,9 @@ an `aiwb-*` tag publishes it as a release. On a port to a new upstream release, 
 - `openclaw status --usage` (also `--all --usage`, `--json`) lists the providers the Control UI sidebar shows: with a reachable Gateway it adds the providers of the Gateway's `usage.status` the CLI did not read itself, e.g. ACP agents' usage sources (Junie's balance), which live only in the Gateway process; providers the CLI reads keep its own entry\
   _any model_. **Where:** `src/commands/status-usage.runtime.ts` (`addGatewayOnlyUsageProviders`), `status-runtime-shared.ts`, `status-all.ts`; tests `status-usage.runtime.test.ts`, `status.usage-routing.test.ts`. **Docs:** [status](docs/cli/status.md).
 
+- A provider that answers "insufficient balance" (a classified `billing` failure: OpenRouter or DeepSeek 402, "insufficient credits"; an ACP agent's failed turn such as JetBrains' `InsufficientAccountBalance`) makes its cached usage stale: `usage.status` shows that provider as refreshing (no old balance) and refreshes it, and the ACP agent's balance probe runs again instead of serving its ten-minute cache\
+  _any model_. **Where:** `src/infra/provider-usage.invalidation.ts`, `src/agents/model-fallback-runner.ts`, `src/gateway/server-methods/models-auth-status-usage-cache.ts`, `src/plugin-sdk/provider-usage.ts`, `scripts/plugin-sdk-surface-report.mts`, `extensions/acpx/src/runtime.ts`, `usage-source.ts`, `usage-provider-id.ts`; tests `provider-usage.invalidation.test.ts`, `model-fallback.usage-invalidation.test.ts`, `usage.status-cache.test.ts`, `usage-source.test.ts`. **Docs:** [Usage tracking](docs/concepts/usage-tracking.md), [ACP agents setup](docs/tools/acp-agents-setup.md).
+
 The converter and text extractor (`aiwb-office`) and the plugin that reports the effective settings (`aiwb-fork-settings`)
 live in [aiwb-plugins](https://github.com/SingularBunny/aiwb-plugins).
 

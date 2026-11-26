@@ -390,6 +390,8 @@ in **Plan limits** on the Models page, and in `/usage`-style status text. Add a
 - `usage.cacheTtlMs` is how long a balance is reused (default 600000, at least
   10000). A failed probe is retried after a minute; the last good balance stays
   visible meanwhile, with its age.
+  A turn of the agent that fails with "insufficient balance" (`InsufficientAccountBalance`) drops the
+  cached balance at once and probes again.
 - `usage.label` names the entry (default: the agent's `agentIdentities` name,
   else its id with a capital letter).
 
