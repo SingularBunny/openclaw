@@ -503,8 +503,10 @@ buttons, for any model or ACP agent:
   switches the chat to it and sends the question that reply answered again, so the new model or agent
   answers it with the whole chat history. On a chat over about 100,000 prompt tokens the menu warns
   that the new model reads it without a warm prompt cache.
-- **"<new> is answering · Return to <previous>"** appears by the composer after a handoff or a picker
-  switch, and while an agent is bound. **Return** goes back to the last model or agent that actually
+- **"<new> is answering · Return to <previous>"** appears by the composer after **Hand off to…** (or a
+  model chosen to answer a failed turn), and while an agent is bound; the sidebar draws that chat's
+  running ring in the same info color. A model chosen in the picker becomes the chat's own model: it
+  drops the chip and the color, and so does a typed `/model` (it records nothing). **Return** goes back to the last model or agent that actually
   replied in this chat before the current one: one that failed or was stopped after a switch (a 429,
   an abort) never wrote a reply, so it is skipped. The chat reads this from its own replies, which
   carry their author, so it also holds after a reload, in another tab and after a typed `/model`. The

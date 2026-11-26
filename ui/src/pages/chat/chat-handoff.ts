@@ -500,17 +500,14 @@ export async function recordRefusalHandoff(
   }
 }
 
-/** A plain model switch in the picker is a handoff too, so the chip can switch back. */
-export async function recordChatPickerSwitch(
-  state: ChatPageHost,
-  sessionKey: string,
-  previous: ChatAnswerer | undefined,
-  model: string,
-) {
-  const current: ChatAnswerer = { kind: "model", model };
-  if (previous && !sameChatAnswerer(previous, current)) {
-    const before = previousReplyAnswerer(state, current, previous);
-    await recordHandoff(state, sessionKey, before ? { previous: before, current } : null);
+/**
+ * Fork: a model chosen in the picker becomes the chat's own model, not a handoff: a recorded
+ * handoff is dropped, so the "<new> is answering" chip and the sidebar's info ring stay for
+ * Hand off and ACP agents (owner's choice). A typed `/model` records nothing either.
+ */
+export async function adoptChatPickerModel(state: ChatPageHost, sessionKey: string) {
+  if (readChatHandoffInfo(state, sessionKey)?.handoff) {
+    await recordHandoff(state, sessionKey, null);
   }
 }
 

@@ -10,6 +10,7 @@ import { pickerHandoffModel } from "./chat-handoff-resend-target.ts";
 import {
   CHAT_HANDOFF_AGENT_GROUP_ID,
   CHAT_HANDOFF_AGENT_MODEL_GROUP_ID,
+  adoptChatPickerModel,
   canUseChatAcpModels,
   createChatHandoffController,
   ensureChatAcpModels,
@@ -17,7 +18,6 @@ import {
   listChatHandoffModels,
   publishChatHandoffController,
   readChatAcpModels,
-  recordChatPickerSwitch,
   refreshChatAcpModels,
   setChatAcpModel,
   setPendingResend,
@@ -175,17 +175,18 @@ export function createChatHandoffPicker(params: {
         defaultModel: agentDefaultModel,
       });
       if (handoffModel) {
+        // Re-sending a failed turn hands it off; a model picked while an agent is bound becomes
+        // the chat's own model, like any other picker choice.
         return handOffChat(
           state,
           { kind: "model", model: handoffModel, ...(agentRuntime ? { agentRuntime } : {}) },
-          { resend },
+          resend ? { resend } : { record: "clear" },
         );
       }
-      const previous = handoff.current;
       return switchChatModel(state, next, targetSessionKey, agentRuntime, agentDefaultModel).then(
         (switched) => {
           if (switched && next) {
-            void recordChatPickerSwitch(state, sessionKey, previous, next);
+            void adoptChatPickerModel(state, sessionKey);
           }
           return switched;
         },

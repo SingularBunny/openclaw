@@ -6,6 +6,7 @@ vi.mock("./chat-session.ts", () => ({ switchChatModel }));
 vi.mock("../../lib/gateway-methods.ts", () => ({ canCallGatewayMethod: () => true }));
 
 import {
+  adoptChatPickerModel,
   createChatHandoffController,
   findPromptBefore,
   followChatBindingCommand,
@@ -191,6 +192,34 @@ describe("chat handoff", () => {
       kind: "model",
       model: "openrouter/x/y:free",
     });
+  });
+
+  // Fork: a model picked in the picker is the chat's own model; only Hand off and ACP agents
+  // leave a record (the "<new> is answering" chip and the sidebar's info ring).
+  it("a model picked in the picker drops the recorded handoff and becomes the chat's own", async () => {
+    const { state, requests } = createChat({ model: "openrouter/x/y:free" });
+    await handOffChat(state, { kind: "model", model: "claude-cli/opus" });
+    expect(createChatHandoffController(state, { models: [] }).previous).toBeDefined();
+    state.sessions.state.modelOverrides[SESSION] = GEMMA;
+    await adoptChatPickerModel(state, SESSION);
+    expect(readChatHandoffInfo(state, SESSION)?.handoff).toBeNull();
+    expect(createChatHandoffController(state, { models: [] }).previous).toBeUndefined();
+    expect(requests.at(-1)).toEqual([
+      "acpx.chat.handoff.set",
+      { sessionKey: SESSION, previous: null, current: null },
+    ]);
+    // Nothing recorded: no write at all.
+    const count = requests.length;
+    await adoptChatPickerModel(state, SESSION);
+    expect(requests).toHaveLength(count);
+  });
+
+  it("a model picked while an agent is bound unbinds it without a return chip", async () => {
+    const { state, sent } = createChat({ agents: ["junie"] });
+    await handOffChat(state, { kind: "agent", agent: "junie" });
+    await handOffChat(state, { kind: "model", model: GEMMA }, { record: "clear" });
+    expect(sent).toEqual(["/acp spawn junie --bind here", "/acp close"]);
+    expect(createChatHandoffController(state, { models: [] }).previous).toBeUndefined();
   });
 
   it("says why a handoff failed and stays put", async () => {
