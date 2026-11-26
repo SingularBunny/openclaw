@@ -11,6 +11,12 @@ import {
 export const MAX_CLI_SESSION_RESEED_HISTORY_CHARS = 12 * 1024;
 const CLI_SESSION_RESEED_CURRENCY_GUIDANCE =
   "[Recovered history may be stale; verify current and time-sensitive facts before acting.]";
+// Fork: header of the messages a continuing session (a bound ACP agent) has not seen yet; that
+// session keeps its own context, so the fresh-session wording would mislead it.
+const CONTINUING_SESSION_HEADER = [
+  "Messages added to this chat since your last turn, by other models or automation (oldest first).",
+  "You keep your own context of this conversation; these messages only add to it.",
+];
 
 export type CliSessionReseedMessage =
   | { role: "compactionSummary"; summary: string; timestamp?: string }
@@ -73,6 +79,8 @@ export function buildCliSessionHistoryPrompt(params: {
   maxHistoryChars?: number;
   /** Fork: assistant turns another model or agent wrote are rendered with their author. */
   currentAuthor?: HistoryAuthor;
+  /** Fork: the session already holds the earlier conversation; only messages it has not seen follow. */
+  continuing?: boolean;
 }): string | undefined {
   const maxHistoryChars = params.maxHistoryChars ?? MAX_CLI_SESSION_RESEED_HISTORY_CHARS;
   const render = (message: CliSessionReseedMessage) =>
@@ -143,6 +151,21 @@ export function buildCliSessionHistoryPrompt(params: {
 
   if (!renderedHistory) {
     return undefined;
+  }
+
+  if (params.continuing) {
+    return [
+      ...CONTINUING_SESSION_HEADER,
+      ...historyAuthorNoteLines(tailMessages, params.currentAuthor),
+      "",
+      "<new_chat_messages>",
+      renderedHistory,
+      "</new_chat_messages>",
+      "",
+      "<next_user_message>",
+      params.prompt,
+      "</next_user_message>",
+    ].join("\n");
   }
 
   return [

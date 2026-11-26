@@ -46,7 +46,9 @@ Set `acp.seedParentHistory: true` to let a chat keep one context across
   and assistant messages (tool output and internal notices are left out), within
   a fixed character budget that drops the oldest turns first.
 - Later prompts carry only the messages other models added to the chat since the
-  ACP session's last turn, so nothing is sent twice.
+  ACP session's last turn, so nothing is sent twice. They are introduced as new
+  chat messages the agent missed, not as history for a fresh session: the ACP
+  session keeps its own context.
 - The ACP agent's replies are recorded in the chat as its own model output
   (`provider: "acp"`, `model: "<agent>"`), so whichever model answers after
   `/acp close` sees them. The chat still shows one row per reply.

@@ -956,3 +956,36 @@ describe("buildCliSessionHistoryPrompt", () => {
     expect(prompt).not.toContain("[OpenClaw reseed history truncated; older turns dropped]");
   });
 });
+
+describe("continuing session history (fork)", () => {
+  it("words unseen messages as an update to a continuing session, not a fresh one", () => {
+    const messages = [
+      { role: "user" as const, content: "Status?" },
+      { role: "assistant" as const, content: "All green.", provider: "claude-cli", model: "opus" },
+    ];
+    const current = { provider: "acp", model: "junie" };
+    const fresh = buildCliSessionHistoryPrompt({
+      messages,
+      prompt: "next",
+      currentAuthor: current,
+    });
+    expect(fresh).toContain("Treat it as authoritative context for this fresh CLI session.");
+
+    const update = buildCliSessionHistoryPrompt({
+      messages,
+      prompt: "next",
+      currentAuthor: current,
+      continuing: true,
+    });
+    expect(update?.split("\n").slice(0, 3)).toEqual([
+      "Messages added to this chat since your last turn, by other models or automation (oldest first).",
+      "You keep your own context of this conversation; these messages only add to it.",
+      "Assistant turns marked [name] were written by that model or agent, not by you.",
+    ]);
+    expect(update).toContain(
+      "<new_chat_messages>\nUser: Status?\n\nAssistant [claude-cli/opus]: All green.\n</new_chat_messages>",
+    );
+    expect(update).toContain("<next_user_message>\nnext\n</next_user_message>");
+    expect(update).not.toMatch(/fresh CLI session|prior session history|Recovered history/);
+  });
+});

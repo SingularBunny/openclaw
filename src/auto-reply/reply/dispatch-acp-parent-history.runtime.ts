@@ -1,5 +1,6 @@
 // Fork (F72): a bound ACP session shares the chat it is bound to. Its first prompt carries the
-// chat's earlier messages; later prompts carry only what other models added since its last turn.
+// chat's earlier messages; later prompts carry only what other models added since its last turn,
+// worded as an update to the context the session keeps, not as a fresh session's history.
 import {
   loadCliSessionConversationMessages,
   readCliSessionLastMessageAt,
@@ -92,5 +93,7 @@ export async function buildAcpParentHistoryPrompt(params: {
     prompt: params.prompt,
     maxHistoryChars: ACP_PARENT_HISTORY_CHARS,
     currentAuthor: { provider: "acp", model: params.acpAgent },
+    // The ACP session has had a turn: it keeps its own context and gets only what it missed.
+    continuing: seenUntil !== undefined,
   });
 }

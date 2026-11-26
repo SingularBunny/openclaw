@@ -83,6 +83,7 @@ describe("ACP parent chat history (F72)", () => {
     expect(first).not.toContain("mirror only");
     expect(first).toContain("<next_user_message>\nContinue from step one.\n</next_user_message>");
     expect(first?.match(/Continue from step one\./g)).toHaveLength(1);
+    expect(first).toContain("Treat it as authoritative context for this fresh CLI session.");
 
     // The ACP session records its own turn; the parent mirrors the reply as ACP output.
     await user(child, "Continue from step one.", 3_100);
@@ -100,6 +101,15 @@ describe("ACP parent chat history (F72)", () => {
     expect(delta).not.toContain("Plan the migration.");
     expect(delta).not.toContain("Codex: step two done.");
     expect(delta?.match(/Codex, step three\./g)).toHaveLength(1);
+    // The session keeps its own context: the delta is not worded as a fresh session's history.
+    expect(delta).toMatch(
+      /^Messages added to this chat since your last turn, by other models or automation/,
+    );
+    expect(delta).toContain("You keep your own context of this conversation");
+    expect(delta).toMatch(/<new_chat_messages>\n(\[[^\]]+\] )?User: Gemini, review step two\./);
+    expect(delta).not.toContain("fresh CLI session");
+    expect(delta).not.toContain("prior session history");
+    expect(delta).not.toContain("<conversation_history>");
   });
 
   it("leaves the bound agent's own earlier replies unlabelled on a new first prompt", async () => {
