@@ -152,36 +152,38 @@ Max total characters injected across all workspace bootstrap files. Default: `60
 Per-agent override: `agents.entries.*.bootstrapTotalMaxChars`. Omitted values
 inherit `agents.defaults.bootstrapTotalMaxChars`.
 
-## `agents.defaults.ownerRules` (fork)
+## `agents.defaults.mainMemory` (fork)
 
-Models that run inside OpenClaw (OpenRouter, DeepSeek, Groq, Hugging Face, llama.cpp, any provider
-on an API key) also get the owner's rules and memory that Claude Code keeps. After the workspace
-bootstrap files, Project Context lists:
+Every model that is not the agent's main model (an OpenRouter, DeepSeek, Groq, Hugging Face or
+llama.cpp model inside OpenClaw, another CLI backend) gets the rules and memory of the agent's
+main model in Project Context, after the workspace bootstrap files. The main model is the
+runtime of the agent's default model (`mainMemory.runtime` overrides it); it reads its own files
+and gets nothing. What is loaded depends on that runtime:
 
-- `~/.claude/CLAUDE.md`, the owner's global rules;
-- the project's `CLAUDE.md` in the session's working folder (`agents.defaults.cwd`, else the
-  workspace), unless that folder's `AGENTS.md` is already loaded;
-- the project's Claude Code memory index `~/.claude/projects/<slug>/memory/MEMORY.md`, where
-  `<slug>` is the folder's absolute path with every character other than a Latin letter or a digit
-  replaced by `-`;
-- **Owner rules**: read the memory files that concern the task, save each lesson the owner gives
-  as a memory file in that folder (front matter `name`, `description`, `metadata.type: feedback`,
-  then the rule, **Why** and **How to apply**) with one line in `MEMORY.md`, and call a task done
-  only after checking the real goal where the owner sees it.
+| Main runtime             | Files                                                                                                                             | Lessons go to                                                                                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude-cli`             | `~/.claude/CLAUDE.md`, the project's `CLAUDE.md` (unless its `AGENTS.md` is loaded), `~/.claude/projects/<slug>/memory/MEMORY.md` | a memory file in that folder (front matter `name`, `description`, `metadata.type: feedback`; rule, **Why**, **How to apply**) plus one line in `MEMORY.md` |
+| `codex`                  | `~/.codex/AGENTS.md`, the project's `AGENTS.md`                                                                                   | a bullet under `## Owner lessons` in `~/.codex/AGENTS.md`                                                                                                  |
+| `openclaw` and any other | the workspace files OpenClaw loads anyway                                                                                         | a note in `<workspace>/memory/` plus a line in `<workspace>/MEMORY.md`                                                                                     |
 
-A missing file is skipped; nothing is added when the home folder has no `.claude` folder. The
-files share `maxChars` (default `24000`); a file over the rest of the budget is cut with a note
-naming it. The text sits in the cached prompt prefix and changes only when the files change.
-Claude CLI and ACP agents (Junie, Codex, Claude Code through acpx) read their own files and do
-not get it. On by default:
+The project is the session's working folder (`agents.defaults.cwd`, else the workspace); `<slug>`
+is its absolute path with every character other than a Latin letter or a digit replaced by `-`.
+A last **Owner rules** entry says where lessons go and to call a task done only after checking
+the real goal where the owner sees it.
+
+A missing file is skipped; nothing is added when the main runtime's folder (`~/.claude`,
+`~/.codex`) does not exist. The files share `maxChars` (default `24000`); a file over the rest of
+the budget is cut with a note naming it. The text sits in the cached prompt prefix and changes
+only when the files change. ACP agents (Junie, Codex through acpx) read their own rules file; the
+ai-workbench installer points it at the same main memory. On by default:
 
 ```json5
 {
-  agents: { defaults: { ownerRules: { enabled: true, maxChars: 24000 } } },
+  agents: { defaults: { mainMemory: { enabled: true, maxChars: 24000 } } },
 }
 ```
 
-Per-agent override: `agents.entries.*.ownerRules`.
+Per-agent override: `agents.entries.*.mainMemory`.
 
 ## Per-agent bootstrap profile overrides
 

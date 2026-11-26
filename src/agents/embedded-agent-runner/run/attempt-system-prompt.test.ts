@@ -754,20 +754,28 @@ describe("buildAttemptSystemPrompt", () => {
     },
   );
 
-  // Fork: embedded-provider runs carry the owner's Claude Code rules; raw runs do not.
-  it("adds the owner's Claude Code rules to embedded prompts, not to raw runs", async () => {
-    const home = await fs.mkdtemp(path.join(os.tmpdir(), "owner-rules-home-"));
+  // Fork: a model inside OpenClaw that is not the agent's main model gets the main model's
+  // rules and memory (here a Claude CLI main model); raw runs do not.
+  it("adds the main model's rules and memory to other models' prompts, not to raw runs", async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "main-memory-home-"));
     try {
       await fs.mkdir(path.join(home, ".claude"), { recursive: true });
       await fs.writeFile(path.join(home, ".claude", "CLAUDE.md"), "OWNER_RULE_MARKER");
       vi.stubEnv("HOME", home);
-      const { prepared } = await preparePermissionPrompt({});
+      const config = {
+        agents: { defaults: { mainMemory: { runtime: "claude-cli" } } },
+      } as unknown as EmbeddedRunAttemptParams["config"];
+      const { prepared } = await preparePermissionPrompt({ attemptOverrides: { config } });
       expectText(prepared.systemPromptText, [
         "## ~/.claude/CLAUDE.md",
         "OWNER_RULE_MARKER",
-        "## Owner rules (loaded by OpenClaw)",
+        "## Owner rules (the agent's main model memory)",
       ]);
-      const raw = await preparePermissionPrompt({ isRawModelRun: true, suppliedTools: [] });
+      const raw = await preparePermissionPrompt({
+        isRawModelRun: true,
+        suppliedTools: [],
+        attemptOverrides: { config },
+      });
       expect(raw.prepared.systemPromptText).not.toContain("OWNER_RULE_MARKER");
     } finally {
       vi.unstubAllEnvs();

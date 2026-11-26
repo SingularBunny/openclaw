@@ -95,6 +95,8 @@ import {
 } from "../embedded-agent-runner/run/attempt-tool-construction-plan.js";
 import { remapSkillReferencePaths } from "../embedded-agent-runner/sandbox-skills.js";
 import { beginContextEngineLogicalTurn } from "../harness/context-engine-turn-begin.js";
+import { loadMainMemoryContextFiles } from "../main-memory/context.js";
+import { resolveAgentMainRuntime } from "../main-memory/main-runtime.js";
 import type { ResolvedProviderAuth } from "../model-auth-runtime-shared.js";
 import { loadManifestModelCatalog, overlayConfiguredModelCatalog } from "../model-catalog.js";
 import { resolveModelContextWindowProfile } from "../model-context-window.js";
@@ -876,9 +878,24 @@ async function prepareCliRunContextWithinReadFence(
         });
   const bootstrapMode = bootstrapRouting?.bootstrapMode ?? "none";
   const includeBootstrapInSystemContext = bootstrapRouting?.includeBootstrapInSystemContext ?? true;
-  const contextFiles = includeBootstrapInSystemContext
+  const bootstrapContextFiles = includeBootstrapInSystemContext
     ? resolvedContextFiles
     : resolvedContextFiles.filter((file) => !/(^|[\\/])BOOTSTRAP\.md$/iu.test(file.path.trim()));
+  // Fork: a CLI that is not the agent's main runtime also gets the main model's rules and memory.
+  const mainMemoryContextFiles = skipsTurnPreparation
+    ? []
+    : await loadMainMemoryContextFiles({
+        config: params.config,
+        agentId: sessionAgentId,
+        currentRuntime: backendResolved.id,
+        mainRuntime: resolveAgentMainRuntime(params.config, sessionAgentId),
+        projectDir: cwd,
+        workspaceDir,
+        loadedContextFiles: bootstrapContextFiles,
+      });
+  const contextFiles = mainMemoryContextFiles.length
+    ? [...bootstrapContextFiles, ...mainMemoryContextFiles]
+    : bootstrapContextFiles;
   const bootstrapFilesForInjectionStats = includeBootstrapInSystemContext
     ? bootstrapFiles
     : bootstrapFiles.filter((file) => file.name !== DEFAULT_BOOTSTRAP_FILENAME);

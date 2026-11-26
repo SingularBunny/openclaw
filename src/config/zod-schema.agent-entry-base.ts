@@ -104,13 +104,14 @@ export const AgentEntryBaseSchema = z.strictObject({
   bootstrapMaxChars: z.number().int().positive().optional(),
   bootstrapTotalMaxChars: z.number().int().positive().optional(),
   /**
-   * Fork: the owner's Claude Code rules and memory index (~/.claude/CLAUDE.md, the project's
-   * CLAUDE.md, ~/.claude/projects/<slug>/memory/MEMORY.md) in embedded-provider prompts.
+   * Fork: the rules and memory of the agent's main model (its default model's runtime, e.g.
+   * Claude Code's CLAUDE.md and memory index) for every other model or runtime it runs.
    */
-  ownerRules: z
+  mainMemory: z
     .strictObject({
       enabled: z.boolean().optional(),
       maxChars: z.number().int().positive().optional(),
+      runtime: z.string().trim().min(1).optional(),
     })
     .optional(),
   experimental: z

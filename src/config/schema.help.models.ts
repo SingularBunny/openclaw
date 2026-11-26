@@ -162,12 +162,14 @@ export const MODEL_FIELD_HELP: Record<string, string> = {
     "Max characters of each workspace bootstrap file injected into the system prompt before truncation (default: 20000).",
   "agents.defaults.bootstrapTotalMaxChars":
     "Max total characters across all injected workspace bootstrap files (default: 60000).",
-  "agents.defaults.ownerRules":
-    "Fork: adds the owner's Claude Code rules and memory index to the system prompt of embedded-provider models (OpenRouter, DeepSeek, Groq, Hugging Face, llama.cpp, API keys): ~/.claude/CLAUDE.md, the project's CLAUDE.md (session working folder; skipped when its AGENTS.md is loaded) and ~/.claude/projects/<slug>/memory/MEMORY.md, plus rules to save lessons there. Claude CLI and ACP agents read these files themselves and are left alone. On unless enabled is false; nothing is added without a ~/.claude folder.",
-  "agents.defaults.ownerRules.enabled":
-    "Add the owner's Claude Code rules and memory index to embedded-provider prompts (default: true).",
-  "agents.defaults.ownerRules.maxChars":
-    "Max characters across the owner-rule files; a longer file is cut with a note naming it (default: 24000).",
+  "agents.defaults.mainMemory":
+    "Fork: gives every model that is not the agent's main model the rules and memory of the main one, in Project Context: the files the main runtime keeps (Claude CLI: ~/.claude/CLAUDE.md, the project's CLAUDE.md, ~/.claude/projects/<slug>/memory/MEMORY.md; Codex: ~/.codex/AGENTS.md and the project's AGENTS.md; OpenClaw: the workspace files it already loads) plus rules to save lessons in the main model's format. The main runtime reads its files itself and gets nothing. On unless enabled is false.",
+  "agents.defaults.mainMemory.enabled":
+    "Give other models the main model's rules and memory (default: true).",
+  "agents.defaults.mainMemory.maxChars":
+    "Max characters across the main-memory files; a longer file is cut with a note naming it (default: 24000).",
+  "agents.defaults.mainMemory.runtime":
+    "The main runtime whose memory is shared (claude-cli, codex, openclaw); default: the runtime of the agent's default model.",
   "agents.defaults.experimental":
     "Experimental agent-default flags. Keep these off unless you are intentionally testing a preview surface.",
   "agents.defaults.experimental.decisionAssistance":

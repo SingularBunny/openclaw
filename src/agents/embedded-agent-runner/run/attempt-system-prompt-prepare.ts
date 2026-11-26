@@ -26,9 +26,10 @@ import {
   splitExtraSystemPrompt,
   type RuntimeContextFragment,
 } from "../../internal-runtime-context.js";
+import { loadMainMemoryContextFiles } from "../../main-memory/context.js";
+import { resolveAgentMainRuntime } from "../../main-memory/main-runtime.js";
 import { prepareAgentMemoryPrompt } from "../../memory-prompt-prepare.js";
 import { buildModelToolsUnavailablePrompt } from "../../model-tool-support.js";
-import { loadOwnerRulesContextFiles } from "../../owner-rules-context.js";
 import { prepareProjectMemoryBootstrap } from "../../project-memory-bootstrap.js";
 import { resolveAgentPromptSurfaceForSessionKey } from "../../prompt-surface.js";
 import { resolveAgentRuntimePrompt } from "../../runtime-prompt.js";
@@ -413,14 +414,17 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
     buildModelToolsUnavailablePrompt(params.modelToolsEnabled),
   ]);
 
-  // Fork: the owner's Claude Code rules and memory index for models that do not read them.
-  const ownerRulesContextFiles =
+  // Fork: the rules and memory of the agent's main model when this model is not the main one.
+  const mainMemoryContextFiles =
     params.isRawModelRun || effectivePromptMode === "none"
       ? []
-      : await loadOwnerRulesContextFiles({
+      : await loadMainMemoryContextFiles({
           config: attempt.config,
           agentId: params.setup.sessionAgentId,
+          currentRuntime: "openclaw",
+          mainRuntime: resolveAgentMainRuntime(attempt.config, params.setup.sessionAgentId),
           projectDir: params.setup.effectiveCwd || params.setup.effectiveWorkspace,
+          workspaceDir: params.setup.effectiveWorkspace,
           loadedContextFiles: params.bootstrap.contextFiles,
         });
   assertPreparationCurrent();
@@ -474,8 +478,8 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
       // oxlint-disable-next-line unicorn/no-array-sort -- The materialized set array is private.
       capabilityToolNames: [...params.capabilityToolNames].sort(),
       tools: params.effectiveTools,
-      contextFiles: ownerRulesContextFiles.length
-        ? [...params.bootstrap.contextFiles, ...ownerRulesContextFiles]
+      contextFiles: mainMemoryContextFiles.length
+        ? [...params.bootstrap.contextFiles, ...mainMemoryContextFiles]
         : params.bootstrap.contextFiles,
       bootstrapMode: params.bootstrap.bootstrapMode,
       bootstrapTruncationNotice: buildBootstrapPromptWarningNotice(

@@ -331,12 +331,14 @@ export const CORE_FIELD_HELP: Record<string, string> = {
     "Working directory for this agent's reply runs. Overrides agents.defaults.cwd but not session-spawned cwd; bootstrap and memory files stay in workspace. Supports ~ and relative paths; a distinct cwd requires an unsandboxed run.",
   "agents.entries.*.bootstrapMaxChars":
     "Per-agent override for max characters of each workspace bootstrap file injected into this agent's system prompt. Omit to inherit agents.defaults.bootstrapMaxChars.",
-  "agents.entries.*.ownerRules":
-    "Per-agent override of agents.defaults.ownerRules (the owner's Claude Code rules and memory index in embedded-provider prompts).",
-  "agents.entries.*.ownerRules.enabled":
-    "Per-agent switch for the owner's Claude Code rules in embedded-provider prompts; omit to inherit.",
-  "agents.entries.*.ownerRules.maxChars":
-    "Per-agent max characters across the owner-rule files; omit to inherit.",
+  "agents.entries.*.mainMemory":
+    "Per-agent override of agents.defaults.mainMemory (the main model's rules and memory for this agent's other models).",
+  "agents.entries.*.mainMemory.enabled":
+    "Per-agent switch for sharing the main model's rules and memory; omit to inherit.",
+  "agents.entries.*.mainMemory.maxChars":
+    "Per-agent max characters across the main-memory files; omit to inherit.",
+  "agents.entries.*.mainMemory.runtime":
+    "Per-agent main runtime whose memory is shared; omit for the runtime of the agent's default model.",
   "agents.entries.*.bootstrapTotalMaxChars":
     "Per-agent override for max total characters across all workspace bootstrap files injected into this agent's system prompt. Omit to inherit agents.defaults.bootstrapTotalMaxChars.",
   "agents.entries.*.experimental":
