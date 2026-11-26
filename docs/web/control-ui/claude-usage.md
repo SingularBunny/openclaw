@@ -29,8 +29,12 @@ first read is still running).
 Any other provider whose usage the Gateway reads with limit windows (for example OpenAI,
 Gemini, Copilot, MiniMax or z.ai, depending on your logins) gets its own block under the
 Claude one, titled **<Provider> usage** with the plan when known, with the same bars,
-colors, reset times and "updated" mark while its reads fail. Providers without windows
-(an API key only, no login, an error) are left out. The figures are the same as in
+colors, reset times and "updated" mark while its reads fail. A provider that reports a
+balance and no windows (an ACP agent's credits, DeepSeek's prepaid balance) gets one line,
+`Balance left · 30.54 credits`. A provider with windows shows its balance next to the bars
+only once it is zero or negative (for example an OpenRouter key under its budget on an empty
+account), in the danger color: requests fail then whatever the bars say. Providers with
+neither (an API key only, no login, an error) are left out. The figures are the same as in
 **Usage**; this block only keeps them in view.
 
 ## Where the numbers come from

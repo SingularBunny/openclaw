@@ -214,10 +214,17 @@ describe("Claude usage indicator model", () => {
       windows: [{ label: "API key budget", usedPercent: 40 }],
       billing: [{ type: "balance" as const, amount: 12, unit: "USD" }],
     };
+    // Fork: a spent account shows its balance next to the bars (the key budget alone looked fine).
+    const spent = {
+      provider: "openrouter-spent",
+      displayName: "OpenRouter",
+      windows: [{ label: "API key budget", usedPercent: 6 }],
+      billing: [{ type: "balance" as const, label: "Account balance", amount: -0.06, unit: "USD" }],
+    };
     const failed = { provider: "acp-codex", displayName: "Codex", windows: [], error: "timeout" };
     const summary = {
       updatedAt: NOW,
-      providers: [junie, deepseek, openrouter, failed],
+      providers: [junie, deepseek, openrouter, spent, failed],
     } as Parameters<typeof resolveProviderUsageViews>[0];
     const views = resolveProviderUsageViews(summary, NOW, t);
     expect(views.map((view) => [view.provider, view.plan, view.rows.length, view.balance])).toEqual(
@@ -235,12 +242,23 @@ describe("Claude usage indicator model", () => {
           { label: "common.claudeUsage.balance", amount: "$0.00", tone: "danger" },
         ],
         ["openrouter", undefined, 1, undefined],
+        [
+          "openrouter-spent",
+          undefined,
+          1,
+          { label: "Account balance", amount: "-$0.06", tone: "danger" },
+        ],
       ],
     );
 
     // A balance read is remembered like a read with windows and stays while reads fail.
     const lastGood = rememberProviderUsage({}, summary, NOW);
-    expect(Object.keys(lastGood).toSorted()).toEqual(["acp-junie", "deepseek", "openrouter"]);
+    expect(Object.keys(lastGood).toSorted()).toEqual([
+      "acp-junie",
+      "deepseek",
+      "openrouter",
+      "openrouter-spent",
+    ]);
     const junieFailed = {
       updatedAt: NOW,
       providers: [{ ...junie, billing: undefined, error: "probe timed out" }],

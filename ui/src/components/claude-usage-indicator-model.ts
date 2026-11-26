@@ -33,7 +33,7 @@ export type ClaudeUsageBalance = {
 
 export type ClaudeUsageView = {
   rows: ClaudeUsageRow[];
-  /** Shown only when the provider reports no windows. */
+  /** Shown when the provider reports no windows, or next to them when nothing is left. */
   balance?: ClaudeUsageBalance;
   plan?: string;
   /** Present only for a warning or a reached limit from the latest turn. */
@@ -240,8 +240,10 @@ function resolveSnapshotView(
       tone: toneFor(percent),
     };
   });
-  // A provider with windows keeps its compact bars; a balance is shown where there are none.
-  const billing = rows.length === 0 ? balanceOf(snapshot) : undefined;
+  // A provider with windows keeps its compact bars; a balance is shown where there are none, and
+  // also next to the bars once it is spent (an OpenRouter key under budget on an empty account).
+  const balance = balanceOf(snapshot);
+  const billing = rows.length === 0 || (balance && balance.amount <= 0) ? balance : undefined;
   if (rows.length === 0 && !live && !billing) {
     return null;
   }
