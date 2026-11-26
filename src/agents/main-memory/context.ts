@@ -8,7 +8,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
-import { normalizeEmbeddedAgentRuntime } from "../agent-runtime-id.js";
+import {
+  isDefaultAgentRuntimeId,
+  normalizeEmbeddedAgentRuntime,
+  OPENCLAW_AGENT_RUNTIME_ID,
+} from "../agent-runtime-id.js";
 import type { EmbeddedContextFile } from "../embedded-agent-helpers/context-file.js";
 import {
   MAIN_MEMORY_ADAPTERS,
@@ -44,8 +48,14 @@ export function resolveMainMemorySettings(
   };
 }
 
+/**
+ * The runtime that actually runs the model. An unset runtime resolves to `auto` (harness policy);
+ * by the time it reaches here the runtime metadata has already turned an implicit provider harness
+ * (Codex for OpenAI) into its id, so what is left of `auto`/`default`/empty runs inside OpenClaw.
+ */
 function normalizeRuntime(runtime: string | undefined): string {
-  return normalizeEmbeddedAgentRuntime(runtime?.trim().toLowerCase());
+  const normalized = normalizeEmbeddedAgentRuntime(runtime?.trim().toLowerCase());
+  return isDefaultAgentRuntimeId(normalized) ? OPENCLAW_AGENT_RUNTIME_ID : normalized;
 }
 
 function displayPath(filePath: string, homeDir: string): string {

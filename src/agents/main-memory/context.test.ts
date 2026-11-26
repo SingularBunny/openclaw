@@ -84,6 +84,17 @@ describe("main model memory for other models (fork)", () => {
     await write(path.join(home, ".claude", "CLAUDE.md"), "Global rule.");
     expect(await load({ currentRuntime: "claude-cli" })).toEqual([]);
     expect(await load({ currentRuntime: "pi", mainRuntime: "openclaw" })).toEqual([]);
+    // An unset runtime resolves to `auto`: the main model runs inside OpenClaw.
+    for (const mainRuntime of ["auto", "default", " AUTO "]) {
+      expect(await load({ currentRuntime: "openclaw", mainRuntime })).toEqual([]);
+    }
+  });
+
+  it("treats an `auto` main runtime as OpenClaw for other runtimes", async () => {
+    const files = await load({ currentRuntime: "claude-cli", mainRuntime: "auto" });
+    expect(files.map((file) => file.path)).toEqual([MAIN_MEMORY_RULES_PATH]);
+    expect(files[0]?.content).toContain("main model (OpenClaw)");
+    expect(files[0]?.content).toContain(path.join(workspace, "MEMORY.md"));
   });
 
   it("follows a Codex main model: its AGENTS.md files and lessons in its global file", async () => {
