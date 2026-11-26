@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { emitSessionIdentityMutation } from "../../sessions/session-lifecycle-events.js";
 import { waitForApprovalRequested } from "./approval-request.test-support.js";
 import {
   EXEC_CHAT_ALLOW_ALL_RESOLVER,
   allowExecInChatIfOn,
   approvePendingExecInChat,
+  chatAllowAllKey,
+  chatAllowAllKeysEndedBy,
+  clearExecChatAllowAllOnSessionEnd,
   createExecChatAllowAllHandlers,
   createExecChatAllowAllStore,
   execChatAllowAll,
@@ -227,5 +231,110 @@ describe("exec approvals: Allow all in this chat (fork)", () => {
       expect.anything(),
     );
     expect(onResolved).toHaveBeenCalledOnce();
+  });
+
+  it("looks the chat up by the key the switch was stored under", async () => {
+    const backing = memoryStore();
+    const store = createExecChatAllowAllStore(backing.open);
+    const config = {} as never;
+    const manager = { resolve: vi.fn(async () => true) };
+    // exec.approval.chat.set stores the canonical store key; a request may name the chat
+    // with different case or as a bare key of its agent.
+    await store.set(chatAllowAllKey("Agent:Main:Main", config), true);
+    expect(backing.rows.has(SESSION)).toBe(true);
+    for (const sessionKey of [" Agent:Main:Main ", "main"]) {
+      manager.resolve.mockClear();
+      const record = { id: "a1", request: { sessionKey, agentId: "main", ask: "on-miss" } };
+      expect(await allowExecInChatIfOn({ manager, record, automation: false, store, config })).toBe(
+        true,
+      );
+      expect(manager.resolve).toHaveBeenCalledOnce();
+    }
+
+    const pendingManager = {
+      listPendingRecords: vi.fn(
+        async () =>
+          [
+            { id: "upper", request: { sessionKey: "AGENT:MAIN:MAIN", ask: "on-miss" } },
+            { id: "bare", request: { sessionKey: "main", agentId: "main", ask: "on-miss" } },
+            { id: "other", request: { sessionKey: "agent:main:other", ask: "on-miss" } },
+          ] as never,
+      ),
+      resolve: vi.fn(async () => true),
+    };
+    const approved = await approvePendingExecInChat({
+      pending: { manager: pendingManager },
+      sessionKey: SESSION,
+      config,
+      context: {
+        broadcast: vi.fn(),
+        broadcastToConnIds: vi.fn(),
+        logGateway: { warn: vi.fn() },
+      } as never,
+    });
+    expect(approved).toEqual(["upper", "bare"]);
+  });
+
+  it("names the chats a reset to a new session or a delete ends", () => {
+    const base = { agentId: "main", databaseIdentity: "db" };
+    expect(
+      chatAllowAllKeysEndedBy({ ...base, kind: "delete", previous: { sessionKeys: [SESSION] } }),
+    ).toEqual([SESSION]);
+    for (const kind of ["reset", "replace"] as const) {
+      expect(
+        chatAllowAllKeysEndedBy({
+          ...base,
+          kind,
+          previous: { sessionId: "s1", sessionKeys: [SESSION] },
+          current: { sessionId: "s2", sessionKeys: [SESSION] },
+        }),
+      ).toEqual([SESSION]);
+      // Same session id: lifecycle bookkeeping, the conversation goes on.
+      expect(
+        chatAllowAllKeysEndedBy({
+          ...base,
+          kind,
+          previous: { sessionId: "s1", sessionKeys: [SESSION] },
+          current: { sessionId: "s1", sessionKeys: [SESSION] },
+        }),
+      ).toEqual([]);
+    }
+    expect(
+      chatAllowAllKeysEndedBy({
+        ...base,
+        kind: "move",
+        previous: { sessionId: "s1", sessionKeys: ["agent:main:old"] },
+        current: { sessionId: "s1", sessionKeys: [SESSION] },
+      }),
+    ).toEqual([]);
+  });
+
+  it("switches the chat off when the chat is reset to a new session or deleted", async () => {
+    const backing = memoryStore();
+    const store = createExecChatAllowAllStore(backing.open);
+    const stop = clearExecChatAllowAllOnSessionEnd(store);
+    try {
+      const base = { agentId: "main", databaseIdentity: "db" };
+      await store.set(SESSION, true);
+      await store.set("agent:main:other", true);
+      emitSessionIdentityMutation({
+        ...base,
+        kind: "reset",
+        previous: { sessionId: "s1", sessionKeys: [SESSION] },
+        current: { sessionId: "s2", sessionKeys: [SESSION] },
+      });
+      await vi.waitFor(async () => expect(await store.get(SESSION)).toBe(false));
+      expect(await store.get("agent:main:other")).toBe(true);
+      expect(backing.rows.has(SESSION)).toBe(false);
+
+      emitSessionIdentityMutation({
+        ...base,
+        kind: "delete",
+        previous: { sessionId: "s3", sessionKeys: ["agent:main:other"] },
+      });
+      await vi.waitFor(async () => expect(await store.get("agent:main:other")).toBe(false));
+    } finally {
+      stop();
+    }
   });
 });

@@ -408,6 +408,7 @@ export function createExecApprovalHandlers(
           manager,
           record,
           automation: cronExecutionSource !== null,
+          config: context.getRuntimeConfig(),
         });
         await handlePendingApprovalRequestWithDelivery({
           approvalKind: "exec",

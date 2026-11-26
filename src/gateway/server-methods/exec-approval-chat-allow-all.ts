@@ -1,4 +1,3 @@
-import { normalizeLowercaseStringOrEmpty } from "@openclaw/normalization-core/string-coerce";
 // Fork: "Allow all in this chat" for exec approvals (models that run inside OpenClaw, Claude CLI
 // under OpenClaw's prompts; ACP agents have their own switch in acpx). While it is on for a chat,
 // a command that would ask there is approved once without a card, as if the user pressed
@@ -7,13 +6,24 @@ import { normalizeLowercaseStringOrEmpty } from "@openclaw/normalization-core/st
 // the core state store, so it survives a Gateway restart; switching it on takes operator.admin
 // (the bar of the Full permission mode), reading it operator.read. Switching it on also approves
 // once each card of that chat still waiting (not automation), the same as a new command.
+// The switch belongs to one conversation: a reset (/new, sessions.reset) that gives the chat a
+// new session id, or deleting the chat, switches it off. Every lookup uses the canonical
+// session-store key (chatAllowAllKey), the one the set/get methods store.
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { ErrorCodes, errorShape } from "../../../packages/gateway-protocol/src/index.js";
+import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { resolveExecApprovalRequestAllowedDecisions } from "../../infra/exec-approvals.js";
 import { createCorePluginStateKeyedStore } from "../../plugin-state/plugin-state-store.js";
+import {
+  onSessionIdentityMutation,
+  type SessionIdentityMutation,
+} from "../../sessions/session-lifecycle-events.js";
 import type { ExecApprovalManager, ExecApprovalRecord } from "../exec-approval-manager.js";
-import { resolveRequestedSessionStoreTarget } from "../session-store-key.js";
+import {
+  resolveRequestedSessionStoreTarget,
+  resolveSessionStoreKey,
+} from "../session-store-key.js";
 import { broadcastApprovalResolvedEvent } from "./approval-shared.js";
 import type { GatewayRequestContext, GatewayRequestHandlers } from "./types.js";
 
@@ -66,6 +76,73 @@ export function createExecChatAllowAllStore(
 export const execChatAllowAll = createExecChatAllowAllStore();
 
 /**
+ * The key the switch is stored under: the canonical session-store key, as `exec.approval.chat.set`
+ * resolves it. Without a config (or when the key cannot be resolved) the trimmed key as given.
+ */
+export function chatAllowAllKey(
+  sessionKey: string | null | undefined,
+  config?: OpenClawConfig,
+  agentId?: string | null,
+): string {
+  const raw = sessionKey?.trim() ?? "";
+  if (!raw || !config) {
+    return raw;
+  }
+  try {
+    return resolveSessionStoreKey({
+      cfg: config,
+      sessionKey: raw,
+      ...(agentId?.trim() ? { storeAgentId: agentId.trim() } : {}),
+    });
+  } catch {
+    return raw;
+  }
+}
+
+/** Chat keys whose switch a committed session change ends: delete, or a new session id. */
+export function chatAllowAllKeysEndedBy(mutation: SessionIdentityMutation): readonly string[] {
+  if (mutation.kind === "delete") {
+    return mutation.previous.sessionKeys;
+  }
+  if (
+    (mutation.kind === "reset" || mutation.kind === "replace") &&
+    mutation.previous.sessionId !== mutation.current.sessionId
+  ) {
+    return mutation.previous.sessionKeys;
+  }
+  return [];
+}
+
+let unsubscribeSessionChanges: (() => void) | undefined;
+
+/** Switches the chat off when its conversation ends (reset to a new session, or deletion). */
+export function clearExecChatAllowAllOnSessionEnd(
+  store: ExecChatAllowAllStore = execChatAllowAll,
+  log?: (message: string) => void,
+): () => void {
+  unsubscribeSessionChanges?.();
+  const unsubscribe = onSessionIdentityMutation((mutation) => {
+    for (const key of chatAllowAllKeysEndedBy(mutation)) {
+      void (async () => {
+        if (await store.get(key)) {
+          await store.set(key, false);
+          log?.(`exec approvals: allow all in chat off (${mutation.kind}): session=${key}`);
+        }
+      })().catch(() => {
+        // Best effort: the next reset or delete of the chat tries again.
+      });
+    }
+  });
+  unsubscribeSessionChanges = unsubscribe;
+  return () => {
+    unsubscribe();
+    if (unsubscribeSessionChanges === unsubscribe) {
+      unsubscribeSessionChanges = undefined;
+    }
+  };
+}
+
+/**
  * Called once a request is registered: approves it once when its chat allows all commands.
  * Returns true when it did, so the card is not delivered.
  */
@@ -75,14 +152,21 @@ export async function allowExecInChatIfOn(params: {
     id: string;
     request: {
       sessionKey?: string | null;
+      agentId?: string | null;
       ask?: string | null;
       unavailableDecisions?: readonly string[] | null;
     };
   };
   automation: boolean;
   store?: ExecChatAllowAllStore;
+  /** Resolves the request's chat to the key `exec.approval.chat.set` stored. */
+  config?: OpenClawConfig;
 }): Promise<boolean> {
-  const sessionKey = params.record.request.sessionKey?.trim();
+  const sessionKey = chatAllowAllKey(
+    params.record.request.sessionKey,
+    params.config,
+    params.record.request.agentId,
+  );
   if (params.automation || !sessionKey) {
     return false;
   }
@@ -107,6 +191,7 @@ export async function allowExecInChatIfOn(params: {
 
 type ExecRequest = {
   sessionKey?: string | null;
+  agentId?: string | null;
   ask?: string | null;
   unavailableDecisions?: readonly string[] | null;
   cronExecutionSource?: unknown;
@@ -132,6 +217,8 @@ export type ExecChatAllowAllPending = {
 export async function approvePendingExecInChat(params: {
   pending: ExecChatAllowAllPending;
   sessionKey: string;
+  /** Resolves each waiting card's chat to the same canonical key as `sessionKey`. */
+  config?: OpenClawConfig;
   context: Pick<GatewayRequestContext, "broadcast" | "broadcastToConnIds" | "logGateway"> &
     Partial<
       Pick<
@@ -140,13 +227,13 @@ export async function approvePendingExecInChat(params: {
       >
     >;
 }): Promise<string[]> {
-  const chat = normalizeLowercaseStringOrEmpty(params.sessionKey);
+  const chat = chatAllowAllKey(params.sessionKey, params.config);
   const approved: string[] = [];
   for (const record of await params.pending.manager.listPendingRecords()) {
     const request = record.request as ExecRequest;
     if (
       !chat ||
-      normalizeLowercaseStringOrEmpty(request.sessionKey ?? "") !== chat ||
+      chatAllowAllKey(request.sessionKey, params.config, request.agentId) !== chat ||
       request.cronExecutionSource ||
       !resolveExecApprovalRequestAllowedDecisions({
         ask: request.ask ?? null,
@@ -204,6 +291,7 @@ export function createExecChatAllowAllHandlers(
   store: ExecChatAllowAllStore = execChatAllowAll,
   pending?: ExecChatAllowAllPending,
 ): GatewayRequestHandlers {
+  clearExecChatAllowAllOnSessionEnd(store);
   return {
     "exec.approval.chat.get": async ({ params, respond, context }) => {
       if (!Value.Check(GetParams, params)) {
@@ -259,6 +347,7 @@ export function createExecChatAllowAllHandlers(
             ? await approvePendingExecInChat({
                 pending,
                 sessionKey: target.value.sessionKey,
+                config: context.getRuntimeConfig(),
                 context,
               })
             : [];
