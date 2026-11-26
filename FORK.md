@@ -204,6 +204,9 @@ an `aiwb-*` tag publishes it as a release. On a port to a new upstream release, 
 - A chat reopened or reloaded during a long turn shows the turn's output so far at once: the `chat.history` / `chat.startup` tail page leaves up to half its byte budget to the running turn's text instead of dropping it when the history fills the page\
   _any model_. **Where:** `src/gateway/chat-history-budget.ts` (`reserveInFlightRunSnapshotBytes`), `src/gateway/server-methods/chat-history-handler.ts`. **Docs:** [WebChat](docs/web/webchat.md).
 
+- `pnpm ui:i18n:verify` reads the fork's English-only Control UI catalogs (registered on first use, not translated: composer status line, Claude mode, usage, CLI login, Gateway restart and maintenance notices, sidebar pins, the Files panel's folder keys) for its referenced-key check; before, it reported their keys (`chat.composerStatus.*` and others) as missing. A test fails when a new English catalog is in neither the source composition nor this list\
+  _any model_. **Where:** `scripts/lib/control-ui-i18n-fork-catalogs.ts`, `scripts/control-ui-i18n-verify.ts`; test `test/scripts/control-ui-i18n-fork-catalogs.test.ts`.
+
 The converter and text extractor (`aiwb-office`) and the plugin that reports the effective settings (`aiwb-fork-settings`)
 live in [aiwb-plugins](https://github.com/SingularBunny/aiwb-plugins).
 

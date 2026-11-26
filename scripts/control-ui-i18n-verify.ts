@@ -16,6 +16,7 @@ import {
   readControlUiSourceCatalog,
 } from "./lib/control-ui-i18n-catalog.ts";
 import { CONTROL_UI_LOCALE_ENTRIES } from "./lib/control-ui-i18n-config.ts";
+import { CONTROL_UI_FORK_ENGLISH_ONLY_CATALOGS } from "./lib/control-ui-i18n-fork-catalogs.ts";
 import {
   CONTROL_UI_TEST_FILE_PATTERN,
   syncControlUiRawCopyBaseline,
@@ -293,7 +294,12 @@ async function verifyControlUiSourceCatalogShape() {
       scanRoots: ["ui/src"],
     })
   ).filter(({ relativeFile }) => !CONTROL_UI_TEST_FILE_PATTERN.test(relativeFile));
-  const referenced = verifyControlUiReferencedKeys(sourceFlat, sourceFiles);
+  // Fork: English-only fork catalogs register on first use; their keys are referenced, not translated.
+  const referencedFlat = new Map(sourceFlat);
+  for (const [file, catalog] of CONTROL_UI_FORK_ENGLISH_ONLY_CATALOGS) {
+    flattenControlUiCatalog(catalog, file, "", referencedFlat);
+  }
+  const referenced = verifyControlUiReferencedKeys(referencedFlat, sourceFiles);
   process.stdout.write(
     `control-ui-i18n: source: keys=${sourceFlat.size} literal_references=${referenced.literalReferences} template_prefix_references=${referenced.templatePrefixReferences}\n`,
   );
