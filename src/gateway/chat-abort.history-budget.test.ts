@@ -7,7 +7,11 @@ import {
   requestRpcSourceCancellation,
 } from "../sessions/session-controller.rpc-sources.js";
 import { rpcSourceTesting } from "../sessions/session-lifecycle-admission.test-support.js";
-import { boundInFlightRunSnapshotForChatHistory } from "./chat-history-budget.js";
+import {
+  boundInFlightRunSnapshotForChatHistory,
+  IN_FLIGHT_TEXT_TRUNCATED_MARKER,
+  reserveInFlightRunSnapshotBytes,
+} from "./chat-history-budget.js";
 import { resolveInFlightRunSnapshot } from "./chat-inflight-snapshot.runtime.js";
 import { updateChatRunProgressSnapshot } from "./server-chat-progress-snapshot.js";
 import { createChatRunState, type ChatRunPlanSnapshot } from "./server-chat-state.js";
@@ -404,5 +408,56 @@ describe("resolveInFlightRunSnapshot", async () => {
         maxBytes: jsonUtf8Bytes([]) + jsonUtf8Bytes({ runId: "run-1", text: "", events: [] }),
       }),
     ).toEqual({ runId: "run-1", text: "", events: [] });
+  });
+
+  it.each([
+    ["ascii", "line of output\n"],
+    ["cyrillic and quotes", 'ответ "в кавычках" \\ '],
+    ["emoji pairs", "шаг 🚀 готов\t"],
+  ])("keeps the newest %s text that fits instead of dropping it (fork)", (_label, chunk) => {
+    const text = `START ${chunk.repeat(5_000)}END`;
+    const messages = [{ role: "user", content: "x".repeat(2_000) }];
+    const snapshot = { runId: "run-long", text, startedAt: 1_000 };
+    const maxBytes = 64 * 1024;
+    const result = boundInFlightRunSnapshotForChatHistory({ snapshot, messages, maxBytes });
+    expect(result?.runId).toBe("run-long");
+    expect(result?.startedAt).toBe(1_000);
+    expect(result?.textTruncated).toBe(true);
+    const shown = result?.text ?? "";
+    expect(shown.startsWith(IN_FLIGHT_TEXT_TRUNCATED_MARKER)).toBe(true);
+    const tail = shown.slice(IN_FLIGHT_TEXT_TRUNCATED_MARKER.length);
+    expect(text.endsWith(tail)).toBe(true);
+    expect(tail.endsWith("END")).toBe(true);
+    // No broken surrogate pair at the cut.
+    expect(tail).toBe(Buffer.from(tail, "utf8").toString("utf8"));
+    const used = jsonUtf8Bytes(messages) + jsonUtf8Bytes(result);
+    expect(used).toBeLessThanOrEqual(maxBytes);
+    // The tail fills the budget: one more character from the text would not fit.
+    expect(maxBytes - used).toBeLessThan(16);
+  });
+
+  it("gives the reserved half of the budget to the live text tail (fork)", () => {
+    const snapshot = { runId: "run-acp", text: "вывод агента ".repeat(20_000) };
+    const maxBytes = 100_000;
+    const reserved = reserveInFlightRunSnapshotBytes({ snapshot, maxBytes });
+    expect(reserved).toBe(maxBytes / 2);
+    // A history page that used all the bytes left to it.
+    const pageBytes = maxBytes - reserved;
+    const result = boundInFlightRunSnapshotForChatHistory({
+      snapshot,
+      messages: [],
+      getMessagesBytes: () => pageBytes,
+      maxBytes,
+    });
+    expect(result?.textTruncated).toBe(true);
+    expect(jsonUtf8Bytes(result)).toBeLessThanOrEqual(reserved);
+    expect(jsonUtf8Bytes(result)).toBeGreaterThan(reserved - 32);
+  });
+
+  it("sends the whole text without the truncated flag when it fits (fork)", () => {
+    const snapshot = { runId: "run-1", text: "short answer" };
+    expect(
+      boundInFlightRunSnapshotForChatHistory({ snapshot, messages: [], maxBytes: 1_000 }),
+    ).toEqual(snapshot);
   });
 });

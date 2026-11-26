@@ -4,6 +4,12 @@ import type { ChatRunPlanSnapshot, ChatRunState } from "./server-chat-state.js";
 export type InFlightRunSnapshot = {
   runId: string;
   text: string;
+  /**
+   * Fork: `text` is only the newest part of the live output (it begins with an ellipsis) because
+   * the whole of it did not fit the history response. Live deltas append to it as usual and the
+   * final message replaces it; earlier output stays reachable in the transcript afterwards.
+   */
+  textTruncated?: true;
   startedAt?: number;
   /**
    * True when the in-flight run is owned by a native controller attempt and can

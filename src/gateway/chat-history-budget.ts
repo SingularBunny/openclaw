@@ -201,6 +201,8 @@ export function reportOmittedChatHistory(params: {
  * the reservation a page that fills the budget drops the live text, so a reopened
  * chat of a long turn shows only the run indicator until the next delta. Older
  * rows stay reachable by paging; at most half the budget goes to the live text.
+ * The reservation is never more than the snapshot, and a text over it is cut to the
+ * tail that fits (boundInFlightRunSnapshotForChatHistory), so the bytes are used.
  */
 export function reserveInFlightRunSnapshotBytes(params: {
   snapshot: InFlightRunSnapshot | undefined;
@@ -269,8 +271,88 @@ export function boundInFlightRunSnapshotForChatHistory(params: {
     retainIfWithinBudget({ ...bounded, plan: params.snapshot.plan });
   }
 
-  if (params.snapshot.text) {
-    retainIfWithinBudget({ ...bounded, text: params.snapshot.text });
+  if (params.snapshot.text && !retainIfWithinBudget({ ...bounded, text: params.snapshot.text })) {
+    // Fork: the newest output that fits, so a reopened chat of a long turn shows where it is.
+    retainInFlightTextTail({
+      bounded,
+      text: params.snapshot.text,
+      availableBytes: params.maxBytes - messagesBytes,
+      retain: retainIfWithinBudget,
+    });
   }
   return bounded;
+}
+
+/** Fork: leads a live text cut to its tail; the snapshot also says `textTruncated: true`. */
+export const IN_FLIGHT_TEXT_TRUNCATED_MARKER = "… ";
+
+/** UTF-8 bytes of one UTF-16 unit inside a JSON string (a surrogate pair counts 4 on its high unit). */
+function jsonStringUnitBytes(text: string, index: number): number {
+  const code = text.charCodeAt(index);
+  if (code === 0x22 || code === 0x5c) {
+    return 2;
+  }
+  if (code < 0x20) {
+    return code === 0x08 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d
+      ? 2
+      : 6;
+  }
+  if (code < 0x80) {
+    return 1;
+  }
+  if (code < 0x800) {
+    return 2;
+  }
+  if (code >= 0xd800 && code <= 0xdbff) {
+    const next = text.charCodeAt(index + 1);
+    return next >= 0xdc00 && next <= 0xdfff ? 4 : 6;
+  }
+  if (code >= 0xdc00 && code <= 0xdfff) {
+    const previous = text.charCodeAt(index - 1);
+    return previous >= 0xd800 && previous <= 0xdbff ? 0 : 6;
+  }
+  return 3;
+}
+
+function retainInFlightTextTail(params: {
+  bounded: InFlightRunSnapshot;
+  text: string;
+  availableBytes: number;
+  retain: (candidate: InFlightRunSnapshot) => boolean;
+}): void {
+  const shell: InFlightRunSnapshot = {
+    ...params.bounded,
+    text: IN_FLIGHT_TEXT_TRUNCATED_MARKER,
+    textTruncated: true,
+  };
+  const shellBytes = jsonUtf8Bytes(shell);
+  if (!(shellBytes <= params.availableBytes)) {
+    return;
+  }
+  // One backward pass sizes the tail; the serialized candidate is checked once more below.
+  const room = params.availableBytes - shellBytes;
+  let used = 0;
+  let start = params.text.length;
+  while (start > 0) {
+    const bytes = jsonStringUnitBytes(params.text, start - 1);
+    if (used + bytes > room) {
+      break;
+    }
+    used += bytes;
+    start -= 1;
+  }
+  // Never start on the low half of a surrogate pair.
+  const code = params.text.charCodeAt(start);
+  if (start > 0 && code >= 0xdc00 && code <= 0xdfff) {
+    start += 1;
+  }
+  while (start < params.text.length) {
+    if (
+      params.retain({ ...shell, text: IN_FLIGHT_TEXT_TRUNCATED_MARKER + params.text.slice(start) })
+    ) {
+      return;
+    }
+    // Defensive: a sizing miss drops a little more instead of the whole text.
+    start += Math.max(1, Math.ceil((params.text.length - start) / 16));
+  }
 }

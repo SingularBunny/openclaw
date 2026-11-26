@@ -58,6 +58,8 @@ export type ChatHistoryResult = {
   inFlightRun?: {
     runId: string;
     text?: string;
+    /** Fork: `text` is the tail of a longer live output (see the gateway's snapshot). */
+    textTruncated?: boolean;
     startedAt?: number;
     sessionAbortable?: boolean;
     events?: AgentEventPayload[];
