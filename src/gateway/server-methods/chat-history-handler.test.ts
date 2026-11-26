@@ -566,9 +566,22 @@ it.each(["chat.history", "chat.startup"] as const)(
       expect(bounded.messages).toEqual(inactive.messages.slice(-bounded.messages.length));
       expect(bounded.hasMore).toBe(true);
       expect(bounded.inFlightRun).toEqual(expected);
-      // Live text larger than half the budget never evicts the history it accompanies.
-      const tight = await call({ maxBytes: Buffer.byteLength(JSON.stringify(expected)) + 64 });
-      expect(tight.inFlightRun).toEqual({ ...expected, text: "" });
+      // Live text larger than half the budget never evicts the history it accompanies;
+      // it keeps its newest part that fits instead of being dropped.
+      const tightBytes = Buffer.byteLength(JSON.stringify(expected)) + 64;
+      const tight = await call({ maxBytes: tightBytes });
+      expect(tight.inFlightRun).toMatchObject({
+        ...expected,
+        text: expect.stringMatching(/^… /u),
+        textTruncated: true,
+      });
+      const tightText = (tight.inFlightRun as { text: string }).text.slice("… ".length);
+      expect(tightText.length).toBeGreaterThan(0);
+      expect(expected.text.endsWith(tightText)).toBe(true);
+      expect(
+        Buffer.byteLength(JSON.stringify(tight.messages)) +
+          Buffer.byteLength(JSON.stringify(tight.inFlightRun)),
+      ).toBeLessThanOrEqual(tightBytes);
       const exact = await call({ maxBytes: exactBytes });
       expect(exact.messages).toEqual(inactive.messages);
       expect(exact.inFlightRun).toEqual(expected);
@@ -599,7 +612,15 @@ it.each(["chat.history", "chat.startup"] as const)(
         const page = await call({ cursor: exact.deltaCursor, maxBytes: deltaBytes + extraBytes });
         expect(page.messages).toEqual(appended.messages);
         expect(page.activity).toEqual(appended.activity);
-        expect(page.inFlightRun).toEqual(extraBytes === 0 ? expected : { ...expected, text: "" });
+        if (extraBytes === 0) {
+          expect(page.inFlightRun).toEqual(expected);
+        } else {
+          // One byte short: the newest part of the live text, marked as cut.
+          expect(page.inFlightRun).toMatchObject({ ...expected, text: expect.any(String) });
+          const shown = page.inFlightRun as { text: string; textTruncated?: boolean };
+          expect(shown.textTruncated).toBe(true);
+          expect(expected.text.endsWith(shown.text.slice("… ".length))).toBe(true);
+        }
         expect(page).not.toHaveProperty("messagesBytes");
         expect(page).not.toHaveProperty("activityBytes");
       }
