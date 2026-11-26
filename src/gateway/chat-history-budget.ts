@@ -196,6 +196,23 @@ export function reportOmittedChatHistory(params: {
   return omittedCount;
 }
 
+/**
+ * Fork: bytes a tail history page leaves for the running turn's snapshot. Without
+ * the reservation a page that fills the budget drops the live text, so a reopened
+ * chat of a long turn shows only the run indicator until the next delta. Older
+ * rows stay reachable by paging; at most half the budget goes to the live text.
+ */
+export function reserveInFlightRunSnapshotBytes(params: {
+  snapshot: InFlightRunSnapshot | undefined;
+  maxBytes: number;
+}): number {
+  if (!params.snapshot?.text || !Number.isFinite(params.maxBytes)) {
+    return 0;
+  }
+  // Text arriving during the read may still overflow; the next delta carries it.
+  return Math.max(0, Math.min(jsonUtf8Bytes(params.snapshot), Math.floor(params.maxBytes / 2)));
+}
+
 export function boundInFlightRunSnapshotForChatHistory(params: {
   snapshot: InFlightRunSnapshot | undefined;
   messages: unknown[];

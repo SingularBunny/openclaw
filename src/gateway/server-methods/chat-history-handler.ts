@@ -27,6 +27,7 @@ import {
   boundInFlightRunSnapshotForChatHistory,
   getMaxChatHistoryMessagesBytes,
   reportOmittedChatHistory,
+  reserveInFlightRunSnapshotBytes,
 } from "../chat-history-budget.js";
 import {
   decodeChatHistoryPageCursor,
@@ -216,6 +217,42 @@ export async function handleChatHistoryRequest({
         ? [{ runId: receipt.runId, consumedByEventId: receipt.consumedByEventId }]
         : [],
     );
+    const compatibilityOwnerAgentId = tryResolveSessionCompatibilityOwnerAgentId(cfg, sessionKey);
+    // Surface any run still streaming for this session+agent so a client that
+    // switched away (and stopped receiving the run's per-agent-delivered events)
+    // can restore the in-flight assistant text on switch-back.
+    const resolveHistoryInFlightRun = (scope: typeof runtimeScope) =>
+      resolveInFlightRunSnapshot({
+        ...scope,
+        chatRunState: context.chatRunState,
+        requestedSessionKey: sessionKey,
+        // The agent-scoped canonical key from session load: an unscoped re-resolve
+        // falls back to the default agent for alias keys, misses the abort entry's
+        // stored key, and drops the in-flight snapshot for non-default agents.
+        canonicalSessionKey: canonicalKey,
+        agentId: sessionAgentId,
+        defaultAgentId: compatibilityOwnerAgentId,
+      }) ??
+      // A native controller turn may have no visible chat RPC source.
+      resolveEmbeddedAgentRunRecoverySnapshot({
+        ...scope,
+        chatRunState: context.chatRunState,
+        requestedSessionKey: sessionKey,
+        canonicalSessionKey: canonicalKey,
+        sessionId,
+        agentId: sessionAgentId,
+        defaultAgentId: compatibilityOwnerAgentId,
+      });
+    // Fork: a tail page leaves room for the running turn's text (any model or ACP agent),
+    // otherwise a long chat reopened mid-turn shows only the run indicator.
+    const pageHistoryBytes =
+      deltaCursor === undefined && messageId === undefined && offset === undefined
+        ? maxResponseBytes -
+          reserveInFlightRunSnapshotBytes({
+            snapshot: resolveHistoryInFlightRun(runtimeScope),
+            maxBytes: maxResponseBytes,
+          })
+        : maxResponseBytes;
     let historyPage: Awaited<ReturnType<typeof readChatHistoryPage>>;
     // Internal adapters may inspect message objects before responding.
     const encodeResponse = acceptsSerializedJson && method === req.method;
@@ -244,7 +281,7 @@ export async function handleChatHistoryRequest({
                     canonicalKey,
                     max,
                     maxHistoryBytes,
-                    responseHistoryBytes: maxResponseBytes,
+                    responseHistoryBytes: pageHistoryBytes,
                     effectiveMaxChars,
                     toolResultMaxChars,
                     offset,
@@ -284,7 +321,7 @@ export async function handleChatHistoryRequest({
       : prepareChatHistoryResponsePage(historyPage, {
           entry: historyEntry,
           maxHistoryBytes,
-          responseHistoryBytes: maxResponseBytes,
+          responseHistoryBytes: pageHistoryBytes,
           messageId,
         });
     const { messages, messagesBytes, responseHistoryBytes, omission, ...responseFields } =
@@ -296,7 +333,6 @@ export async function handleChatHistoryRequest({
         logDebug: (message) => context.logGateway.debug(message),
       });
     }
-    const compatibilityOwnerAgentId = tryResolveSessionCompatibilityOwnerAgentId(cfg, sessionKey);
     const startupProjection = await (startupProjectionPromise ?? readStartupProjection());
     const startupMetadata = method === "chat.startup" ? startupProjection?.metadata : undefined;
     const { sessionModelCatalog, defaultModelCatalog } = startupProjection ?? {};
@@ -408,15 +444,6 @@ export async function handleChatHistoryRequest({
       // activeRunIds to preserve the exact-chat-send identity contract (coordination
       // gates such as suggestion send-now rely on it being a complete set); the
       // scoped inFlightRun snapshot below drives UI adoption instead.
-      const embeddedRecovery = resolveEmbeddedAgentRunRecoverySnapshot({
-        ...scopedRuntime,
-        chatRunState: context.chatRunState,
-        requestedSessionKey: sessionKey,
-        canonicalSessionKey: canonicalKey,
-        sessionId,
-        agentId: sessionAgentId,
-        defaultAgentId: compatibilityOwnerAgentId,
-      });
       if (sessionInfo && Object.hasOwn(historyPage, "activeLeafEntryId")) {
         sessionInfo.activeLeafEntryId = historyPage.activeLeafEntryId ?? null;
       }
@@ -482,21 +509,7 @@ export async function handleChatHistoryRequest({
       if (sessionInfo) {
         sessionInfo.verboseLevel = verboseLevel;
       }
-      // Surface any run still streaming for this session+agent so a client that
-      // switched away (and stopped receiving the run's per-agent-delivered events)
-      // can restore the in-flight assistant text on switch-back.
-      const inFlightRun =
-        resolveInFlightRunSnapshot({
-          ...scopedRuntime,
-          chatRunState: context.chatRunState,
-          requestedSessionKey: sessionKey,
-          // The agent-scoped canonical key from session load: an unscoped re-resolve
-          // falls back to the default agent for alias keys, misses the abort entry's
-          // stored key, and drops the in-flight snapshot for non-default agents.
-          canonicalSessionKey: canonicalKey,
-          agentId: sessionAgentId,
-          defaultAgentId: compatibilityOwnerAgentId,
-        }) ?? embeddedRecovery;
+      const inFlightRun = resolveHistoryInFlightRun(scopedRuntime);
       // Fork: idle sessions replay the latest next-prompt prediction.
       const promptSuggestion = readPromptSuggestionReplay(inFlightRun, canonicalKey, sessionKey);
       if (deltaCursor !== undefined) {
@@ -587,7 +600,8 @@ export async function handleChatHistoryRequest({
         snapshot: inFlightRun,
         messages: [],
         getMessagesBytes: () => messagesBytes,
-        maxBytes: responseHistoryBytes,
+        // The page left the reserved bytes to this snapshot.
+        maxBytes: responseHistoryBytes + (maxResponseBytes - pageHistoryBytes),
       });
       const payload = {
         sessionKey,
