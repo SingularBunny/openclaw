@@ -31,6 +31,7 @@ import { readChatModelCatalogState } from "./chat-state-refresh.ts";
 import { selectedChatSessionRow } from "./chat-state-route.ts";
 import type { ChatProps } from "./chat-view.tsx";
 import type { ChatClaudeModePickerProps } from "./components/chat-claude-mode.ts";
+import type { ComposerAnsweringAgent } from "./components/chat-composer-status-line-model.ts";
 import { renderChatModelAccountControl } from "./components/chat-model-account-control.ts";
 import type { ChatPermissionPickerProps } from "./components/chat-permission-picker.tsx";
 import { activeQueuedMessageEdit } from "./queued-message-edit.ts";
@@ -161,6 +162,7 @@ export function renderChatPaneComposerControls(params: {
   permissionPicker: ChatPermissionPickerProps;
   claudeModePicker?: ChatClaudeModePickerProps;
   acpPermissionToggle?: ChatAcpPermissionToggleProps;
+  answeringAgent?: ComposerAnsweringAgent;
 } {
   const {
     state,
@@ -398,6 +400,8 @@ export function renderChatPaneComposerControls(params: {
     },
     // Fork: Ask / Allow all for a bound ACP agent; same write access as the permission picker.
     acpPermissionToggle: handoffPicker.acpPermissionToggle(permissionAccess.allowed),
+    // Fork (F98): the status line names the answering ACP agent instead of the session model.
+    answeringAgent: handoffPicker.answeringAgent,
     claudeModePicker: buildChatClaudeModePicker({
       state,
       selectedSession,

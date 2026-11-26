@@ -5,6 +5,7 @@ import { t } from "../../i18n/index.ts";
 import { buildChatAcpPermissionToggle } from "./chat-acp-permissions.ts";
 import { publishChatGroupController } from "./chat-group-registry.ts";
 import { createChatGroupController } from "./chat-group.ts";
+import { isChatAnsweredByAnother } from "./chat-handoff-registry.ts";
 import { pickerHandoffModel } from "./chat-handoff-resend-target.ts";
 import {
   CHAT_HANDOFF_AGENT_GROUP_ID,
@@ -104,6 +105,17 @@ export function createChatHandoffPicker(params: {
       : []),
   ];
   return {
+    /**
+     * Fork (F98): the ACP agent answering this chat and its current model, as the picker shows them,
+     * for the status line under the composer. Any ACP agent; undefined while the chat's model answers.
+     */
+    answeringAgent:
+      boundAgent?.kind === "agent" && isChatAnsweredByAnother(sessionKey)
+        ? {
+            label: handoff.labelOf(boundAgent),
+            ...(agentModels?.current ? { model: agentModelLabel(agentModels.current) } : {}),
+          }
+        : undefined,
     /** Fork: Ask / Allow all for the bound agent's permission requests. */
     acpPermissionToggle: (canWrite: boolean) =>
       buildChatAcpPermissionToggle({

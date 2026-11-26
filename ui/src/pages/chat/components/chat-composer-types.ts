@@ -49,6 +49,7 @@ import type {
 import type { ChatComposerCapabilityMenuSource } from "./chat-composer-plus-menu.types.ts";
 import type { SkillMenu } from "./chat-composer-skill-menu-state.ts";
 import type { SlashMenu } from "./chat-composer-slash-menu-state.ts";
+import type { ComposerAnsweringAgent } from "./chat-composer-status-line-model.ts";
 import type { ChatPermissionPickerProps } from "./chat-permission-picker.tsx";
 
 type ChatQueuedEditProps = {
@@ -214,6 +215,8 @@ export type ChatComposerProps = ChatAttachmentControlsProps & {
   claudeModePicker?: ChatClaudeModePickerProps;
   /** Fork: Ask / Allow all for the permission requests of a bound ACP agent. */
   acpPermissionToggle?: ChatAcpPermissionToggleProps;
+  /** Fork (F98): the ACP agent answering the chat; the status line names it, not the model. */
+  answeringAgent?: ComposerAnsweringAgent;
   /** Fork: the workbench plan mode toggle (aiwb-plan), present when the Gateway offers it. */
   onDraftChange: (next: string, mentions?: readonly HumanMention[]) => void;
   onHistoryKeydown?: (input: ChatInputHistoryKeyInput) => ChatInputHistoryKeyResult;

@@ -511,6 +511,24 @@ export function SidebarPanel(props: SidebarPanelProps) {
                                 </button>
                               </openclaw-tooltip>
                             </Show>
+                            {/* Fork (F96): the file's folder in the Gateway host's file manager. */}
+                            <Show when={props.fileView?.onRevealInFileManager}>
+                              <openclaw-tooltip
+                                prop:content={t("chat.detailPanel.openInFileManager")}
+                              >
+                                <button
+                                  class="btn btn--sm sidebar-file-view__action"
+                                  type="button"
+                                  aria-label={t("chat.detailPanel.openInFileManager")}
+                                  data-file-reveal-file-manager="true"
+                                  onClick={() =>
+                                    props.fileView?.onRevealInFileManager?.(file().path)
+                                  }
+                                >
+                                  <Icon name="arrowUpRight" />
+                                </button>
+                              </openclaw-tooltip>
+                            </Show>
                           </div>
                         </div>
                       )}

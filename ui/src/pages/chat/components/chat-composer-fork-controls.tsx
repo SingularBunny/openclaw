@@ -42,6 +42,7 @@ export function ComposerForkStatusLine(props: ComposerForkProps) {
         props.composer.selectedSession?.permissionMode
       }
       claudeMode={props.composer.claudeModePicker?.mode}
+      answeringAgent={props.composer.answeringAgent}
     />
   );
 }
