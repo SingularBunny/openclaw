@@ -13,6 +13,8 @@ const catalog = {
     composerStatus: {
       label: "Session status",
       model: "Model: {model}",
+      agentModel: "{agent} · {model}",
+      agentTitle: "{agent} is answering this chat",
       context: "ctx {pct}%",
       contextTitle: "Context used: {detail} ({pct}%)",
       turn: "turn {elapsed}",

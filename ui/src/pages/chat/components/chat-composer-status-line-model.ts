@@ -19,10 +19,19 @@ export type ComposerStatusLineInput = {
   permissionMode?: string | null;
   /** Fork (F49): explicit Claude Code mode of a claude-cli session. */
   claudeMode?: string | null;
+  /**
+   * Fork (F98): an ACP agent answers the chat in place of its own model (handoff), with the model
+   * the agent reports. The line names it and drops the session model's context and limits.
+   */
+  answeringAgent?: ComposerAnsweringAgent | null;
 };
+
+export type ComposerAnsweringAgent = { label: string; model?: string };
 
 export type ComposerStatusLineView = {
   model?: string;
+  /** Fork (F98): shown in place of `model` while an ACP agent answers. */
+  agent?: ComposerAnsweringAgent;
   context?: { pct: number; detail: string; approximate: boolean; warning: boolean };
   turnElapsedMs?: number;
   fiveHour?: { percent: number; tone: ClaudeUsageTone; resetAt?: number; reached: boolean };
@@ -106,14 +115,26 @@ function resolveTurnElapsed(input: ComposerStatusLineInput): number | undefined 
   return Math.max(0, input.now - startedAt);
 }
 
+function resolveAnsweringAgent(input: ComposerStatusLineInput): ComposerAnsweringAgent | undefined {
+  const label = input.answeringAgent?.label.trim();
+  if (!label) {
+    return undefined;
+  }
+  const model = input.answeringAgent?.model?.trim();
+  return model ? { label, model } : { label };
+}
+
 export function resolveComposerStatusLine(input: ComposerStatusLineInput): ComposerStatusLineView {
-  const model = input.session?.model?.trim();
-  const context = getContextNoticeViewModel(input.session);
+  const agent = resolveAnsweringAgent(input);
+  // The session's model, its context and Claude limits and modes say nothing about the agent's turn.
+  const model = agent ? undefined : input.session?.model?.trim();
+  const context = agent ? null : getContextNoticeViewModel(input.session);
   const turnElapsedMs = resolveTurnElapsed(input);
-  const fiveHour = resolveFiveHour(input);
+  const fiveHour = agent ? undefined : resolveFiveHour(input);
   const permissionMode = input.permissionMode?.trim();
-  const claudeMode = input.claudeMode?.trim();
+  const claudeMode = agent ? undefined : input.claudeMode?.trim();
   return {
+    ...(agent ? { agent } : {}),
     ...(model ? { model } : {}),
     ...(context
       ? {
@@ -134,6 +155,7 @@ export function resolveComposerStatusLine(input: ComposerStatusLineInput): Compo
 
 export function hasComposerStatusLineParts(view: ComposerStatusLineView): boolean {
   return Boolean(
+    view.agent ||
     view.model ||
     view.context ||
     view.turnElapsedMs !== undefined ||

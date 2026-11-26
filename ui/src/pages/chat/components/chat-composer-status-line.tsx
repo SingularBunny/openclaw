@@ -10,6 +10,7 @@ import type { ProviderUsageDisplayProps } from "../../../lib/provider-quota-summ
 import { t } from "../../../lib/reactive/i18n.ts";
 import "../../../styles/chat/composer-status-line.css";
 import {
+  type ComposerAnsweringAgent,
   formatTurnElapsed,
   hasComposerStatusLineParts,
   resolveComposerStatusLine,
@@ -25,6 +26,8 @@ export function ComposerStatusLine(props: {
   providerUsage?: ProviderUsageDisplayProps;
   permissionMode?: string | null;
   claudeMode?: string | null;
+  /** Fork (F98): the ACP agent answering the chat, if any. */
+  answeringAgent?: ComposerAnsweringAgent | null;
 }) {
   const [now, setNow] = createSignal(Date.now(), { ownedWrite: true });
   // The clock runs only while a turn is running; the other parts follow their own data.
@@ -54,6 +57,7 @@ export function ComposerStatusLine(props: {
       quotaGroups: quotaGroups(),
       permissionMode: props.permissionMode,
       claudeMode: props.claudeMode,
+      answeringAgent: props.answeringAgent,
     }),
   );
   const fiveHourTitle = () => {
@@ -76,6 +80,22 @@ export function ComposerStatusLine(props: {
         data-chat-status-line="true"
         aria-label={t("chat.composerStatus.label")}
       >
+        <Show when={view().agent}>
+          {(agent) => (
+            <span
+              class="agent-chat__status-line-part agent-chat__status-line-model"
+              data-chat-status-agent="true"
+              title={t("chat.composerStatus.agentTitle", { agent: agent().label })}
+            >
+              {agent().model
+                ? t("chat.composerStatus.agentModel", {
+                    agent: agent().label,
+                    model: agent().model ?? "",
+                  })
+                : agent().label}
+            </span>
+          )}
+        </Show>
         <Show when={view().model}>
           {(model) => (
             <span

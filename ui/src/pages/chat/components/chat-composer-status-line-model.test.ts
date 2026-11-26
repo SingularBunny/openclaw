@@ -123,3 +123,51 @@ describe("Claude Code mode in the status line (F49)", () => {
     expect(hasComposerStatusLineParts({ claudeMode: "plan" })).toBe(true);
   });
 });
+
+describe("an ACP agent answering the chat (F98)", () => {
+  const claudeSession = session({
+    model: "claude-opus-4-6",
+    modelProvider: "claude-cli",
+    totalTokens: 50_000,
+    contextTokens: 200_000,
+    startedAt: 1_000,
+  });
+
+  it("names the agent and its model and drops the session model's context and limits", () => {
+    const view = resolveComposerStatusLine({
+      session: claudeSession,
+      runActive: true,
+      now: 6_000,
+      claudeUsage: usage,
+      permissionMode: "workspace",
+      claudeMode: "plan",
+      answeringAgent: { label: "Agent X", model: "Some Model 2" },
+    });
+    expect(view).toEqual({
+      agent: { label: "Agent X", model: "Some Model 2" },
+      turnElapsedMs: 5_000,
+      permissionMode: "workspace",
+    });
+    expect(hasComposerStatusLineParts(view)).toBe(true);
+  });
+
+  it("names the agent alone while its model is unknown", () => {
+    const view = resolveComposerStatusLine({
+      session: claudeSession,
+      now: 0,
+      answeringAgent: { label: "Agent X", model: " " },
+    });
+    expect(view).toEqual({ agent: { label: "Agent X" } });
+  });
+
+  it("keeps the session model when no agent answers", () => {
+    const view = resolveComposerStatusLine({
+      session: claudeSession,
+      now: 0,
+      answeringAgent: null,
+    });
+    expect(view.model).toBe("claude-opus-4-6");
+    expect(view).not.toHaveProperty("agent");
+    expect(view.context?.pct).toBe(25);
+  });
+});

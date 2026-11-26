@@ -769,6 +769,12 @@ A single line under the composer shows, like Claude Code's status line:
 Parts with no data are left out. In a narrow composer the permission mode and then the model are
 hidden first.
 
+While an ACP agent answers the chat (picked in the model picker or bound with
+`/acp spawn <agent> --bind here`), the line names the agent and its current model as the picker
+does (`<agent> · <model>`; the agent alone until it reports its model) instead of the session's model,
+and leaves out the context, the Claude 5-hour limit and the Claude Code mode, which belong to the
+session's own model.
+
 ## Claude Code commands
 
 In sessions that run on the Claude CLI backend (`claude-cli`), the `/` menu also lists Claude
