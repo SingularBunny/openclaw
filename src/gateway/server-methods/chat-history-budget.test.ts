@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { replaceOversizedChatHistoryMessages } from "../chat-history-budget.js";
+import {
+  replaceOversizedChatHistoryMessages,
+  reserveInFlightRunSnapshotBytes,
+} from "../chat-history-budget.js";
 
 function replace(messages: unknown[], maxSingleMessageBytes = 1_000) {
   return replaceOversizedChatHistoryMessages({ messages, maxSingleMessageBytes }).messages;
@@ -72,4 +75,29 @@ it("keeps oversized tool results recoverable with identity, error, and provenanc
     __openclaw: { id: "durable-result", seq: 3, toolOutput, truncated: true, reason: "oversized" },
   });
   expect(Buffer.byteLength(JSON.stringify(message))).toBeLessThan(1_000);
+});
+
+describe("reserveInFlightRunSnapshotBytes", () => {
+  const snapshot = { runId: "run-1", text: "живой ответ ".repeat(100), startedAt: 1 };
+  const snapshotBytes = Buffer.byteLength(JSON.stringify(snapshot));
+
+  it("reserves nothing without live text or a finite budget", () => {
+    expect(reserveInFlightRunSnapshotBytes({ snapshot: undefined, maxBytes: 1_000 })).toBe(0);
+    expect(
+      reserveInFlightRunSnapshotBytes({ snapshot: { runId: "run-1", text: "" }, maxBytes: 1_000 }),
+    ).toBe(0);
+    expect(reserveInFlightRunSnapshotBytes({ snapshot, maxBytes: Infinity })).toBe(0);
+  });
+
+  it("reserves the snapshot's bytes", () => {
+    expect(reserveInFlightRunSnapshotBytes({ snapshot, maxBytes: 256 * 1024 })).toBe(
+      snapshotBytes,
+    );
+  });
+
+  it("leaves at least half the budget to history", () => {
+    expect(reserveInFlightRunSnapshotBytes({ snapshot, maxBytes: snapshotBytes })).toBe(
+      Math.floor(snapshotBytes / 2),
+    );
+  });
 });

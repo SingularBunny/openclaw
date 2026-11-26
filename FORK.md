@@ -195,6 +195,8 @@ an `aiwb-*` tag publishes it as a release. On a port to a new upstream release, 
   _any model_. **Where:** Control UI `chat-file-manager-reveal.ts` (`fileManagerRevealTarget`), `chat-sidebar-content.tsx`. **Docs:** [Chat](docs/web/control-ui/chat.md).
 - Status line under the composer while an ACP agent answers the chat (a picked agent or `/acp spawn <agent> --bind here`): it names the agent and its current model as the model picker does (`<agent> · <model>`, the agent alone while its model is unknown) and hides the session model's context % and Claude 5 h limit and the Claude Code mode, which say nothing about the agent's turn; any ACP agent (F98)\
   _any model_. **Where:** Control UI `chat-pane-handoff-picker-fork.ts` (`answeringAgent`, from `isChatAnsweredByAnother`), `chat-composer-status-line-model.ts`, `chat-composer-status-line.tsx`, `en-claude-composer.ts`. **Docs:** [Chat](docs/web/control-ui/chat.md#status-line).
+- A chat reopened or reloaded during a long turn shows the turn's output so far at once: the `chat.history` / `chat.startup` tail page leaves up to half its byte budget to the running turn's text instead of dropping it when the history fills the page\
+  _any model_. **Where:** `src/gateway/chat-history-budget.ts` (`reserveInFlightRunSnapshotBytes`), `src/gateway/server-methods/chat-history-handler.ts`. **Docs:** [WebChat](docs/web/webchat.md).
 
 The converter and text extractor (`aiwb-office`) and the plugin that reports the effective settings (`aiwb-fork-settings`)
 live in [aiwb-plugins](https://github.com/SingularBunny/aiwb-plugins).
