@@ -134,6 +134,37 @@ describe("ACP agent models for the chat model picker", () => {
     });
   });
 
+  it("keeps the live peek inside the wait, so a stuck peek still answers from the last list", async () => {
+    bind();
+    const { manager, call } = setup({
+      models: { currentModelId: "m1", availableModels: [{ modelId: "m1" }, { modelId: "m2" }] },
+    });
+    await call("acpx.chat.models.get", { sessionKey: "agent:main:main" });
+    manager.peekLiveRuntimeStatus.mockImplementation(() => new Promise(() => {}));
+    manager.getSessionStatus.mockImplementation(() => new Promise(() => {}));
+    const started = Date.now();
+    const [ok, payload] = await call("acpx.chat.models.get", { sessionKey: "agent:main:main" });
+    expect(ok).toBe(true);
+    expect(payload).toMatchObject({
+      models: { current: "m1", models: [{ id: "m1" }, { id: "m2" }], stale: true },
+    });
+    // One wait for both reads (20 ms in this setup), not one each or forever.
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("treats a peek that throws at once as no live record", async () => {
+    bind();
+    const { manager, call } = setup({
+      models: { currentModelId: "m1", availableModels: [{ modelId: "m1" }] },
+    });
+    manager.peekLiveRuntimeStatus.mockImplementation(() => {
+      throw new Error("no live runtime");
+    });
+    const [ok, payload] = await call("acpx.chat.models.get", { sessionKey: "agent:main:main" });
+    expect(ok).toBe(true);
+    expect(payload).toMatchObject({ models: { current: "m1", models: [{ id: "m1" }] } });
+  });
+
   it("falls back to the chosen runtime model and reports no list when none is advertised", async () => {
     bind();
     const { call } = setup(undefined);

@@ -7,9 +7,9 @@
  *
  * A running turn holds the ACP session's actor until it ends, and the manager's status read queues
  * behind it (minutes for a long Junie turn, the picker stuck on "Loading models…"). So the list is
- * read first from the live runtime without the queue, then from the queued status read for at most
- * STATUS_WAIT_MS, then from the last list read for that session (`stale: true`) while the queued
- * read finishes in the background.
+ * read first from the live runtime without the queue, then from the queued status read, both within
+ * one STATUS_WAIT_MS budget, then from the last list read for that session (`stale: true`) while the
+ * queued read finishes in the background.
  */
 import { getAcpSessionManager } from "openclaw/plugin-sdk/acp-runtime";
 import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
@@ -111,41 +111,44 @@ export function registerChatAcpModels(
     return models;
   };
   const readModels = async (agent: string, sessionKey: string): Promise<ChatAcpModels> => {
-    // 1. The live runtime's record, without queueing behind a running turn.
-    const live = await manager()
-      .peekLiveRuntimeStatus?.({ cfg: cfg(), sessionKey })
-      .catch(() => undefined);
-    const peeked = readAdvertisedAcpModels(live);
-    if (peeked.models.length > 0) {
-      return remember(sessionKey, {
-        agent,
-        current: peeked.current ?? lastRead.get(sessionKey)?.current ?? null,
-        models: peeked.models,
-      });
-    }
-    // 2. The manager's status read (queued on the session); 3. the last list while it waits.
-    const queued = manager()
-      .getSessionStatus({ cfg: cfg(), sessionKey })
-      .then((status) => {
-        const advertised = readAdvertisedAcpModels(status.runtimeStatus);
-        const chosen = readString(status.runtimeOptions?.model);
-        return remember(sessionKey, {
-          agent,
-          current: advertised.current ?? chosen ?? null,
-          models: advertised.models,
-        });
-      });
-    const last = lastRead.get(sessionKey);
-    if (!last) {
-      return await queued;
-    }
-    queued.catch(() => undefined);
+    // One STATUS_WAIT_MS budget for the live peek and the queued read together.
     let timer: NodeJS.Timeout | undefined;
-    const waited = new Promise<undefined>((resolve) => {
+    const deadline = new Promise<undefined>((resolve) => {
       timer = setTimeout(() => resolve(undefined), statusWaitMs);
     });
     try {
-      return (await Promise.race([queued, waited])) ?? { ...last, agent, stale: true };
+      // 1. The live runtime's record, without queueing behind a running turn.
+      const peek = Promise.resolve()
+        .then(() => manager().peekLiveRuntimeStatus?.({ cfg: cfg(), sessionKey }))
+        .catch(() => undefined);
+      const live = await Promise.race([peek, deadline]);
+      const peeked = readAdvertisedAcpModels(live);
+      if (peeked.models.length > 0) {
+        return remember(sessionKey, {
+          agent,
+          current: peeked.current ?? lastRead.get(sessionKey)?.current ?? null,
+          models: peeked.models,
+        });
+      }
+      // 2. The manager's status read (queued on the session); 3. the last list while it waits.
+      const queued = manager()
+        .getSessionStatus({ cfg: cfg(), sessionKey })
+        .then((status) => {
+          const advertised = readAdvertisedAcpModels(status.runtimeStatus);
+          const chosen = readString(status.runtimeOptions?.model);
+          return remember(sessionKey, {
+            agent,
+            current: advertised.current ?? chosen ?? null,
+            models: advertised.models,
+          });
+        });
+      const last = lastRead.get(sessionKey);
+      if (!last) {
+        // Nothing to show yet: the first list is worth the wait.
+        return await queued;
+      }
+      queued.catch(() => undefined);
+      return (await Promise.race([queued, deadline])) ?? { ...last, agent, stale: true };
     } finally {
       clearTimeout(timer);
     }
