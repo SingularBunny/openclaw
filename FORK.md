@@ -207,6 +207,9 @@ an `aiwb-*` tag publishes it as a release. On a port to a new upstream release, 
 - `pnpm ui:i18n:verify` reads the fork's English-only Control UI catalogs (registered on first use, not translated: composer status line, Claude mode, usage, CLI login, Gateway restart and maintenance notices, sidebar pins, the Files panel's folder keys) for its referenced-key check; before, it reported their keys (`chat.composerStatus.*` and others) as missing. A test fails when a new English catalog is in neither the source composition nor this list\
   _any model_. **Where:** `scripts/lib/control-ui-i18n-fork-catalogs.ts`, `scripts/control-ui-i18n-verify.ts`; test `test/scripts/control-ui-i18n-fork-catalogs.test.ts`.
 
+- `openclaw status --usage` (also `--all --usage`, `--json`) lists the providers the Control UI sidebar shows: with a reachable Gateway it adds the providers of the Gateway's `usage.status` the CLI did not read itself, e.g. ACP agents' usage sources (Junie's balance), which live only in the Gateway process; providers the CLI reads keep its own entry\
+  _any model_. **Where:** `src/commands/status-usage.runtime.ts` (`addGatewayOnlyUsageProviders`), `status-runtime-shared.ts`, `status-all.ts`; tests `status-usage.runtime.test.ts`, `status.usage-routing.test.ts`. **Docs:** [status](docs/cli/status.md).
+
 The converter and text extractor (`aiwb-office`) and the plugin that reports the effective settings (`aiwb-fork-settings`)
 live in [aiwb-plugins](https://github.com/SingularBunny/aiwb-plugins).
 

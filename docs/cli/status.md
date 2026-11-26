@@ -44,6 +44,11 @@ openclaw status --usage --agent work
 | `--timeout <ms>`        | Check timeout in milliseconds (default: `60000`).                                                               |
 | `--verbose` / `--debug` | Also print the raw Gateway target resolution before the report.                                                 |
 
+With `--usage` and a reachable Gateway, status also adds the providers from the Gateway's
+`usage.status` that the CLI cannot read itself, so the list matches the Control UI sidebar: usage
+sources that live only in the Gateway, such as ACP agents (Junie's balance). Providers the CLI reads
+keep its own reading.
+
 `status --all` neutralizes terminal controls in channel and agent labels, account
 tables, and channel issue diagnostics. Embedded tabs and line breaks in these
 values display as visible escapes; report styling and multiline store guidance remain.

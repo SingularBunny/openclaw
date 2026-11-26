@@ -48,6 +48,21 @@ export async function resolveStatusUsageSummary(params: StatusUsageSummaryOption
   return (await import("./status-usage.runtime.js")).resolveStatusUsageSummary(params);
 }
 
+/** `status --all --usage`: the probe budget left, and the Gateway's usage sources when it answers. */
+export function statusAllUsageOptions(
+  opts: { timeoutMs?: number; gatewayProbeDeadlineMs: number; agent?: string },
+  config: OpenClawConfig,
+  gatewayReachable: boolean,
+): StatusUsageSummaryOptions {
+  return {
+    config,
+    timeoutMs: resolveStatusGatewayProbeTimeoutMs(opts),
+    gatewayProbeDeadlineMs: opts.gatewayProbeDeadlineMs,
+    ...(opts.agent ? { agentId: opts.agent } : {}),
+    gatewayReachable,
+  };
+}
+
 type StatusGatewayQuery = {
   config: OpenClawConfig;
   timeoutMs?: number;
@@ -310,6 +325,7 @@ export async function resolveStatusRuntimeSnapshot(params: {
         gatewayProbeDeadlineMs: params.gatewayProbeDeadlineMs,
         config: params.config,
         ...(params.agentId ? { agentId: params.agentId } : {}),
+        gatewayReachable: params.gatewayReachable && !params.gatewayStartupPhase,
       })
     : undefined;
   // JSON status remains nonthrowing, but requested probe failures must stay visible.

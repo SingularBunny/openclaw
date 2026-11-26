@@ -8,6 +8,7 @@ import { resolveAgentHarnessPolicy } from "../agents/harness/policy.js";
 import { resolveModelAuthLabelAsync } from "../agents/model-auth-label.js";
 import { resolveDefaultModelForAgent } from "../agents/model-selection.js";
 import type { OpenClawConfig } from "../config/types.js";
+import type { UsageSummary } from "../infra/provider-usage.types.js";
 import { normalizeAgentId } from "../routing/session-key.js";
 import {
   buildCodexSyntheticUsageAuth,
@@ -23,10 +24,64 @@ export type StatusUsageSummaryOptions = {
   gatewayProbeDeadlineMs: number;
   agentId?: string;
   agentDir?: string;
+  /**
+   * Fork: when the Gateway answers, its `usage.status` (what the Control UI sidebar shows) adds the
+   * providers this process cannot read itself: plugin usage sources such as ACP agents (Junie).
+   */
+  gatewayReachable?: boolean;
+  fetchGatewayUsage?: (params: StatusUsageSummaryOptions) => Promise<UsageSummary | undefined>;
 };
 
+/** Fork: the Gateway's usage summary, or undefined when it does not answer in the probe budget. */
+async function fetchGatewayUsageStatus(
+  params: StatusUsageSummaryOptions,
+): Promise<UsageSummary | undefined> {
+  const timeoutMs = resolveStatusGatewayProbeTimeoutMs(params);
+  if (timeoutMs === 0) {
+    return undefined;
+  }
+  const { callGateway } = await import("../gateway/call.js");
+  return await callGateway<UsageSummary>({
+    method: "usage.status",
+    params: {},
+    timeoutMs,
+    config: params.config,
+  }).catch(() => undefined);
+}
+
+/**
+ * Fork: adds the Gateway's providers this process did not read (vendor-neutral: any provider or
+ * usage source the sidebar shows); a provider read here keeps its own entry.
+ */
+export function addGatewayOnlyUsageProviders(
+  local: UsageSummary,
+  gateway: UsageSummary | undefined,
+): UsageSummary {
+  if (!gateway || !Array.isArray(gateway.providers)) {
+    return local;
+  }
+  const known = new Set(local.providers.map((provider) => provider.provider));
+  const added = gateway.providers.filter(
+    (provider) =>
+      provider && typeof provider.provider === "string" && !known.has(provider.provider),
+  );
+  return added.length > 0 ? { ...local, providers: [...local.providers, ...added] } : local;
+}
+
 /** Loads provider usage for status output from an explicit or ambient system-agent scope. */
-export async function resolveStatusUsageSummary(params: StatusUsageSummaryOptions) {
+export async function resolveStatusUsageSummary(
+  params: StatusUsageSummaryOptions,
+): Promise<UsageSummary> {
+  const gatewayUsage = params.gatewayReachable
+    ? (params.fetchGatewayUsage ?? fetchGatewayUsageStatus)(params).catch(() => undefined)
+    : Promise.resolve(undefined);
+  return addGatewayOnlyUsageProviders(
+    await resolveLocalStatusUsageSummary(params),
+    await gatewayUsage,
+  );
+}
+
+async function resolveLocalStatusUsageSummary(params: StatusUsageSummaryOptions) {
   const { loadProviderUsageSummary } = await import("../infra/provider-usage.js");
   const rawAgentId = params.agentId?.trim();
   if (params.agentId !== undefined && !rawAgentId) {

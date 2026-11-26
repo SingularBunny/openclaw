@@ -351,6 +351,8 @@ describe("status commands", () => {
           config: remoteConfig,
           timeoutMs: 38_000,
           gatewayProbeDeadlineMs: 60_000,
+          // Fork: a reachable Gateway adds the usage sources the sidebar shows (ACP agents).
+          gatewayReachable: true,
         });
         expect(
           mocks.callGateway.mock.calls.map(([input]) => [input.method, input.timeoutMs]),
@@ -429,6 +431,7 @@ describe("status commands", () => {
         timeoutMs: timeoutMs - elapsedMs,
         gatewayProbeDeadlineMs: timeoutMs,
         ...(agentId ? { agentId } : {}),
+        gatewayReachable: false,
       });
     } else {
       expect(mocks.usage).not.toHaveBeenCalled();

@@ -61,6 +61,7 @@ import {
   reportStatusScanFailure,
   resolveStatusServiceSummaries,
   resolveStatusUsageSummary,
+  statusAllUsageOptions,
   resolveStatusGatewayDiagnosticsSafe,
   resolveStatusGatewayHealthSafe,
 } from "./status-runtime-shared.ts";
@@ -71,10 +72,7 @@ import {
 } from "./status-update-restart.ts";
 import { formatStatusConfigDiagnosticEntries } from "./status.format.js";
 import { resolveStatusAllConnectionDetails } from "./status.gateway-connection.ts";
-import {
-  resolveStatusGatewayProbeTimeoutMs,
-  type StatusGatewayProbeBudget,
-} from "./status.gateway-probe-budget.js";
+import type { StatusGatewayProbeBudget } from "./status.gateway-probe-budget.js";
 import { resolveNodeOnlyGatewayInfo, type NodeOnlyGatewayInfo } from "./status.node-mode.js";
 import {
   collectStatusScanOverview,
@@ -334,12 +332,9 @@ export async function statusAllCommand(
       gatewayServer: diagnosis.gatewayServer,
     });
     const usage = opts.usage
-      ? await resolveStatusUsageSummary({
-          config: overview.cfg,
-          timeoutMs: resolveStatusGatewayProbeTimeoutMs(opts),
-          gatewayProbeDeadlineMs: opts.gatewayProbeDeadlineMs,
-          ...(opts.agent ? { agentId: opts.agent } : {}),
-        })
+      ? await resolveStatusUsageSummary(
+          statusAllUsageOptions(opts, overview.cfg, overview.gatewaySnapshot.gatewayReachable),
+        )
       : undefined;
     progress.setLabel("Reading logs…");
     const logTails = await readStatusAllLogTails();
