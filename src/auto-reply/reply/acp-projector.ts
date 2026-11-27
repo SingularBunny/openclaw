@@ -3,7 +3,7 @@ import {
   normalizeOptionalLowercaseString,
   normalizeOptionalString,
 } from "@openclaw/normalization-core/string-coerce";
-import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
+import { sliceUtf16Safe, truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import { resolveAcpToolTerminalOutcome } from "../../acp/tool-status.js";
 import { EmbeddedBlockChunker } from "../../agents/embedded-agent-block-chunker.js";
 import { createVerifiedConversationContextStreamFilter } from "../../agents/embedded-agent-helpers/sanitize-user-facing-text.js";
@@ -21,6 +21,10 @@ import type { ReplyDispatchKind } from "./reply-dispatcher.types.js";
 
 const ACP_BLOCK_REPLY_TIMEOUT_MS = 15_000;
 const ACP_MAX_OUTPUT_CHARS = 24_000;
+// Past the head cap only the newest output is kept, because a long turn ends with its
+// conclusion (the final summary) after progress narration. 12k is half the head cap: room
+// for a long summary with its lead-in, while one turn still delivers at most 36k chars.
+const ACP_MAX_OUTPUT_TAIL_CHARS = 12_000;
 const ACP_MAX_SESSION_UPDATE_CHARS = 320;
 const ACP_LIVE_IDLE_FLUSH_FLOOR_MS = 750;
 const ACP_LIVE_IDLE_MIN_CHARS = 80;
@@ -90,7 +94,9 @@ export function createAcpReplyProjector(params: {
   const liveIdleFlushMs = Math.max(streaming.coalescing.idleMs, ACP_LIVE_IDLE_FLUSH_FLOOR_MS);
 
   let emittedOutputChars = 0;
-  let truncationNoticeEmitted = false;
+  // Output past the head cap: a rolling tail, trimmed lazily to keep appends amortized O(1).
+  let overflowTail = "";
+  let overflowChars = 0;
   let lastStatusHash: string | undefined;
   let lastToolHash: string | undefined;
   let lastUsageTuple: string | undefined;
@@ -166,6 +172,20 @@ export function createAcpReplyProjector(params: {
     }
     await blockReplyPipeline.flush({ force: true });
   };
+  const appendVisibleText = (text: string) => {
+    const safeText = filterConversationContext(text);
+    lastVisibleOutputTail = safeText.slice(-1) || lastVisibleOutputTail;
+    bufferedText += safeText;
+  };
+
+  const keepOverflow = (text: string) => {
+    overflowChars += text.length;
+    overflowTail += text;
+    if (overflowTail.length > ACP_MAX_OUTPUT_TAIL_CHARS * 2) {
+      overflowTail = sliceUtf16Safe(overflowTail, -ACP_MAX_OUTPUT_TAIL_CHARS);
+    }
+  };
+
   const deliverTool = async (text: string, meta?: AcpDispatchDeliveryMeta) => {
     if (!isLive) {
       pendingToolDeliveries.push({ payload: { text }, ...(meta ? { meta } : {}) });
@@ -260,15 +280,26 @@ export function createAcpReplyProjector(params: {
     lastToolHash = hash;
   };
 
-  const emitTruncationNotice = async () => {
-    if (truncationNoticeEmitted) {
-      return;
+  // Turn end: the end of the output always reaches the chat, after a marker for the gap.
+  const settle = async (): Promise<void> => {
+    if (overflowChars > 0) {
+      const tail = sliceUtf16Safe(overflowTail, -ACP_MAX_OUTPUT_TAIL_CHARS);
+      const skipped = overflowChars - tail.length;
+      overflowTail = "";
+      overflowChars = 0;
+      appendVisibleText(
+        skipped > 0 ? `\n\n… ${skipped} characters of output skipped …\n\n${tail}` : tail,
+      );
+      if (skipped > 0) {
+        await emitSystemStatus(`output truncated: ${skipped} characters skipped, showing the end`, {
+          dedupe: false,
+        });
+      }
     }
-    truncationNoticeEmitted = true;
-    await emitSystemStatus("output truncated", { dedupe: false });
+    await flush();
   };
 
-  // One projector serves one dispatch; terminal settlement belongs to tryDispatchAcpReply.
+  // One projector serves one dispatch; tryDispatchAcpReply settles it at turn end.
   const onEvent = async (event: AcpRuntimeEvent): Promise<void> => {
     params.onProgress?.();
     if (event.type === "text_delta") {
@@ -294,16 +325,14 @@ export function createAcpReplyProjector(params: {
       }
       pendingHiddenBoundary = false;
       if (emittedOutputChars >= ACP_MAX_OUTPUT_CHARS) {
-        await emitTruncationNotice();
+        keepOverflow(text);
         return;
       }
       const remaining = ACP_MAX_OUTPUT_CHARS - emittedOutputChars;
       const accepted = remaining < text.length ? truncateUtf16Safe(text, remaining) : text;
       if (accepted.length > 0) {
         emittedOutputChars += accepted.length;
-        const safeText = filterConversationContext(accepted);
-        lastVisibleOutputTail = safeText.slice(-1) || lastVisibleOutputTail;
-        bufferedText += safeText;
+        appendVisibleText(accepted);
         if (isLive) {
           if (
             bufferedText.length >= ACP_LIVE_HARD_FLUSH_CHARS ||
@@ -322,7 +351,7 @@ export function createAcpReplyProjector(params: {
         // A split code point can leave the accepted prefix shorter than the remaining budget.
         // Exhaust it after any drop so later deltas cannot skip past omitted text.
         emittedOutputChars = ACP_MAX_OUTPUT_CHARS;
-        await emitTruncationNotice();
+        keepOverflow(text.slice(accepted.length));
       }
       return;
     }
@@ -357,5 +386,6 @@ export function createAcpReplyProjector(params: {
   return {
     onEvent,
     flush,
+    settle,
   };
 }

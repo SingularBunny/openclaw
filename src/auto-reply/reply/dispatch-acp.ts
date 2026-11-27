@@ -651,7 +651,7 @@ export async function tryDispatchAcpReplyCore(
       return acpManager.runTurn(turnInput);
     });
 
-    await projector.flush();
+    await projector.settle();
     await delivery.flushBlockText();
     if (auditResultStatus !== "cancelled" && !params.abortSignal?.aborted) {
       queuedFinal =
@@ -702,7 +702,7 @@ export async function tryDispatchAcpReplyCore(
       fallbackMessage: "ACP turn failed before completion.",
     });
     emitAuditTerminal(acpError);
-    await projector.flush();
+    await projector.settle();
     await delivery.flushBlockText();
     queuedFinal = (await deliverDeferredTextFallback()) || queuedFinal;
     await maybeUnbindStaleBoundConversations({

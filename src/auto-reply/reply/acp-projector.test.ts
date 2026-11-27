@@ -102,26 +102,107 @@ describe("createAcpReplyProjector", () => {
     expect(onProgress).toHaveBeenCalledTimes(2);
   });
 
-  it("bounds output and reports truncation once in live mode", async () => {
+  function numberedText(count: number, from = 0) {
+    return Array.from({ length: count }, (_, index) => String(from + index).padStart(6, "0")).join(
+      "",
+    );
+  }
+
+  function deliveredText(deliveries: Delivery[]) {
+    return deliveries
+      .filter(({ kind }) => kind !== "tool")
+      .map(({ text }) => text ?? "")
+      .join("");
+  }
+
+  it("bounds output and delivers its end after a skip marker in live mode", async () => {
     vi.useFakeTimers();
     const { deliveries, projector } = createStreamHarness("live");
-    const inputText = Array.from({ length: 4_001 }, (_, index) =>
-      String(index).padStart(6, "0"),
-    ).join("");
-    await emitText(projector, inputText);
-    await emitText(projector, "discarded after the limit");
-    await projector.flush();
+    const head = numberedText(4_000);
+    const middle = numberedText(3_000, 4_000);
+    const end = numberedText(2_000, 7_000);
+    await emitText(projector, head + middle);
+    await emitText(projector, end);
+    await emitText(projector, "Final summary.");
+    // Nothing past the head cap is shown before the turn settles.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(deliveredText(deliveries)).toBe(head);
+    await projector.settle();
 
+    const overflow = middle + end + "Final summary.";
+    const tail = overflow.slice(-12_000);
+    const skipped = overflow.length - tail.length;
     const output = deliveries.filter(({ kind }) => kind !== "tool");
-    expect(output.map(({ text }) => text).join("")).toBe(inputText.slice(0, 24_000));
+    expect(deliveredText(deliveries)).toBe(
+      `${head}\n\n… ${skipped} characters of output skipped …\n\n${tail}`,
+    );
+    expect(skipped).toBe(18_014);
     for (const { kind, text } of output) {
       expect(kind).toBe("block");
       expect(text?.length).toBeLessThanOrEqual(1800);
     }
     expect(deliveries.filter(({ kind }) => kind === "tool")).toEqual([
-      { kind: "tool", text: prefixSystemMessage("output truncated") },
+      {
+        kind: "tool",
+        text: prefixSystemMessage(
+          `output truncated: ${skipped} characters skipped, showing the end`,
+        ),
+      },
+    ]);
+    expect(deliveries.at(-1)?.kind).toBe("tool");
+  });
+
+  it("delivers the end of a long turn in the final reply in final_only mode", async () => {
+    const { deliveries, projector } = createStreamHarness("final_only");
+    const head = numberedText(4_000);
+    const overflow = numberedText(5_000, 4_000) + "Final summary.";
+    await emitText(projector, head);
+    for (let index = 0; index < overflow.length; index += 700) {
+      await emitText(projector, overflow.slice(index, index + 700));
+    }
+    expect(deliveries).toEqual([]);
+    await projector.settle();
+    const tail = overflow.slice(-12_000);
+    const skipped = overflow.length - tail.length;
+    expect(deliveries).toEqual([
+      {
+        kind: "tool",
+        text: prefixSystemMessage(
+          `output truncated: ${skipped} characters skipped, showing the end`,
+        ),
+      },
+      { kind: "final", text: `${head}\n\n… ${skipped} characters of output skipped …\n\n${tail}` },
     ]);
   });
+
+  it.each(["live", "final_only"] as const)(
+    "joins a short overflow to the head without a marker in %s mode",
+    async (deliveryMode) => {
+      vi.useFakeTimers();
+      const { deliveries, projector } = createStreamHarness(deliveryMode);
+      const inputText = numberedText(4_001);
+      await emitText(projector, inputText);
+      await emitText(projector, " and the end.");
+      await projector.settle();
+
+      expect(deliveredText(deliveries)).toBe(`${inputText} and the end.`);
+      expect(deliveries.filter(({ kind }) => kind === "tool")).toEqual([]);
+    },
+  );
+
+  it.each(["live", "final_only"] as const)(
+    "leaves output under the cap unchanged at settle in %s mode",
+    async (deliveryMode) => {
+      vi.useFakeTimers();
+      const { deliveries, projector } = createStreamHarness(deliveryMode);
+      await emitText(projector, "Short answer.");
+      await projector.settle();
+      await projector.settle();
+
+      expect(deliveredText(deliveries)).toBe("Short answer.");
+      expect(deliveries.filter(({ kind }) => kind === "tool")).toEqual([]);
+    },
+  );
 
   it.each(["live", "final_only"] as const)(
     "uses finalized and refreshed owner context to redact split private prompts in %s mode",
