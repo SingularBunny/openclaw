@@ -16,6 +16,7 @@ import {
 } from "./chat-model-picker-options.ts";
 import { handleModelOptionMouseEnter } from "./chat-model-picker-search-view.ts";
 import { ChatModelSearchContext, type ChatModelSearchRow } from "./chat-model-picker-search.ts";
+import { ChatModelPickerTargetGroupCaption } from "./chat-model-picker-target-fork.tsx";
 
 function ModelShortcut(props: { rowKey: string }) {
   const search = useContext(ChatModelSearchContext);
@@ -281,6 +282,8 @@ export function ChatModelPickerTargetOption(props: ChatModelPickerTargetOptionPr
       <span class="chat-controls__model-option-copy">
         <span class="chat-controls__model-option-title">
           <span class="chat-controls__model-option-name">{props.entry.label}</span>
+          {/* Fork (F104): a search result names its group. */}
+          <ChatModelPickerTargetGroupCaption label={props.groupLabel} />
         </span>
       </span>
       <span class="chat-controls__model-option-action">

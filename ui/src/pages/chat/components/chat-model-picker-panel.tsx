@@ -26,6 +26,7 @@ import {
   updateModelSearch,
 } from "./chat-model-picker-search-view.ts";
 import { ChatModelSearchContext, type ChatModelSearchCatalog } from "./chat-model-picker-search.ts";
+import { ChatModelPickerTargetHeading } from "./chat-model-picker-target-fork.tsx";
 import { createModelPickerWindow } from "./chat-model-picker-window.tsx";
 import type { ChatModelPickerParams } from "./chat-model-picker.tsx";
 
@@ -625,16 +626,9 @@ export function ChatModelPickerPanel(panel: {
                           data-chat-model-target-group={group().id}
                           aria-label={group().label}
                         >
+                          {/* Fork (F104): the heading counts the group's rows like a provider's. */}
                           {renderRow(`heading:target:${id()}`, () => (
-                            <div class="chat-controls__provider-heading">
-                              <span
-                                class="chat-controls__provider-icon chat-controls__target-icon"
-                                aria-hidden="true"
-                              >
-                                <Icon name="terminal" />
-                              </span>
-                              <span>{group().label}</span>
-                            </div>
+                            <ChatModelPickerTargetHeading group={group()} />
                           ))}
                           <Show when={group().completion} keyed>
                             <Errored fallback={() => <TargetState group={group()} error />}>

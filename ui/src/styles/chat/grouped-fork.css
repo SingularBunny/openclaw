@@ -404,3 +404,15 @@
   width: auto;
   margin: 6px 16px 0;
 }
+
+/* Fork (F104): search hides group headings, and every target row carries the same terminal mark, so
+   a target result names its group ("Junie models") in the provider heading's type. */
+.chat-controls__model-option-meta.chat-controls__target-group-caption {
+  display: none;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.chat-controls__model-menu[data-chat-model-filtering] .chat-controls__target-group-caption {
+  display: inline-flex;
+}
