@@ -26,7 +26,11 @@ import {
   updateModelSearch,
 } from "./chat-model-picker-search-view.ts";
 import { ChatModelSearchContext, type ChatModelSearchCatalog } from "./chat-model-picker-search.ts";
-import { ChatModelPickerTargetHeading } from "./chat-model-picker-target-fork.tsx";
+import {
+  ChatModelPickerTargetHeading,
+  chatModelRowSelectionValue,
+  isTargetOptionSelected,
+} from "./chat-model-picker-target-fork.tsx";
 import { createModelPickerWindow } from "./chat-model-picker-window.tsx";
 import type { ChatModelPickerParams } from "./chat-model-picker.tsx";
 
@@ -131,6 +135,10 @@ export function ChatModelPickerPanel(panel: {
   const modelOptions = createMemo(() => panel.params.modelOptions);
   const modelTargetGroups = createMemo(() => panel.params.targetGroups);
   const selectedModelValue = createMemo(() => panel.params.selectedModelValue);
+  // Fork (F108): while an agent answers the chat, its target row is checked, not the chat's model.
+  const rowSelectedModelValue = createMemo(() =>
+    chatModelRowSelectionValue(panel.params.selectedModelValue, panel.params.targetGroups),
+  );
   const selectedAgentRuntime = createMemo(() => panel.params.selectedAgentRuntime);
   const disabled = createMemo(() => panel.params.disabled);
   const sessionModelPinned = createMemo(() => panel.params.sessionModelPinned);
@@ -169,7 +177,7 @@ export function ChatModelPickerPanel(panel: {
     const account = accounts();
     const modelSearchProps = {
       disabled: disabled(),
-      selectedModelValue: selectedModelValue(),
+      selectedModelValue: rowSelectedModelValue(),
       selectedAgentRuntime: selectedAgentRuntime(),
       sessionModelPinned: sessionModelPinned(),
       onModelSetup: onModelSetup(),
@@ -205,16 +213,20 @@ export function ChatModelPickerPanel(panel: {
             ),
         ),
         ...targetGroups.flatMap((group) =>
-          group.options.map((entry) => ({
-            key: `target:${group.id}:${entry.value}`,
-            list: `target:${group.id}`,
-            name: entry.label.toLocaleLowerCase(),
-            providerLabel: group.label.toLocaleLowerCase(),
-            reference: entry.value,
-            selected: false,
-            hasShortcut: true,
-            disabled: disabled(),
-          })),
+          group.options.map((entry) => {
+            // Fork (F108): the target answering the chat is the selected row.
+            const selected = isTargetOptionSelected(group, entry.value);
+            return {
+              key: `target:${group.id}:${entry.value}`,
+              list: `target:${group.id}`,
+              name: entry.label.toLocaleLowerCase(),
+              providerLabel: group.label.toLocaleLowerCase(),
+              reference: entry.value,
+              selected,
+              hasShortcut: !selected,
+              disabled: disabled(),
+            };
+          }),
         ),
         ...(account?.options.map((entry) => ({
           key: `account:${entry.value}`,
@@ -336,6 +348,7 @@ export function ChatModelPickerPanel(panel: {
                     entry={entry()}
                     groupId={props.group.id}
                     groupLabel={props.group.label}
+                    selected={isTargetOptionSelected(props.group, entry().value)}
                     index={
                       state().orderedOptions.length +
                       props.group.options.findIndex((option) => option.value === entry().value)
@@ -385,7 +398,7 @@ export function ChatModelPickerPanel(panel: {
             disabled={disabled()}
             entry={props.entry}
             index={state().optionIndex.get(modelPickerOptionKey(props.entry)) ?? 0}
-            selectedModelValue={selectedModelValue()}
+            selectedModelValue={rowSelectedModelValue()}
             selectedAgentRuntime={selectedAgentRuntime()}
             sessionModelPinned={sessionModelPinned()}
             onSelect={selectModel}

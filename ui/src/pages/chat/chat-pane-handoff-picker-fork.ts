@@ -86,6 +86,8 @@ export function createChatHandoffPicker(params: {
           })),
           status: agentModels.status,
           errorLabel: t("chat.handoff.agentModelsUnavailable"),
+          // Fork (F108): the agent answers, so its current model carries the check, not the chat's.
+          selectedValue: agentModels.current ?? "",
         }
       : undefined;
   const pickerTargetGroups: ChatModelPickerTargetGroup[] = [
@@ -101,6 +103,8 @@ export function createChatHandoffPicker(params: {
             })),
             status: "ready" as const,
             errorLabel: "",
+            // Fork (F108): the bound agent's row is the selected one while it answers.
+            ...(boundAgent?.kind === "agent" ? { selectedValue: boundAgent.agent } : {}),
           }),
         ]
       : []),

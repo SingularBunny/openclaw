@@ -69,6 +69,11 @@ export type ChatModelPickerTargetGroup = {
   options: readonly { label: string; value: string }[];
   /** The box keys the boundary without unwrapping its promise outside Loading. */
   completion: { promise: Promise<ChatModelPickerTargetGroup["options"]> };
+  /**
+   * Fork (F108): set while this group's target answers the chat (an ACP agent and its models): the
+   * value of its current row, "" when not known yet. The chat's own model rows then show no check.
+   */
+  selectedValue?: string;
 };
 
 export function formatModelLabel(
@@ -109,5 +114,7 @@ export type ChatModelPickerTargetOptionProps = {
   groupId: string;
   groupLabel: string;
   index: number;
+  /** Fork (F108): the row of the target answering the chat. */
+  selected?: boolean;
   onSelect: (groupId: string, value: string, event: MouseEvent) => void;
 };

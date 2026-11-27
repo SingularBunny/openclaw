@@ -1,8 +1,41 @@
-// Fork (F104): target groups of the composer's model picker (another model, an ACP agent, the bound
-// agent's own models) read like provider groups: the heading carries the row count, and a search
-// result names its group. Kept out of the upstream picker files so a port touches only the call sites.
+// Fork (F104, F108): target groups of the composer's model picker (another model, an ACP agent, the
+// bound agent's own models) read like provider groups: the heading carries the row count, a search
+// result names its group, and while an agent answers the chat its current row carries the check
+// instead of the chat's own model. Kept out of the upstream picker files so a port touches only the
+// call sites.
 import { Icon } from "../../../components/solid/icon.tsx";
 import type { ChatModelPickerTargetGroup } from "./chat-model-picker-options.ts";
+
+/** No catalog model has this value, so no chat model row (Default included) matches it. */
+const NO_CHAT_MODEL_SELECTED = "\u0000target-answers";
+
+/** Fork (F108): a target group answering the chat holds the picker's selection. */
+export function targetGroupsHoldSelection(
+  groups: readonly Pick<ChatModelPickerTargetGroup, "selectedValue">[] | undefined,
+): boolean {
+  return Boolean(groups?.some((group) => group.selectedValue !== undefined));
+}
+
+/**
+ * Fork (F108): the value the chat's own model rows compare against. While an agent answers, none of
+ * them is selected; the chat's model comes back with the check once the chat returns to it.
+ */
+export function chatModelRowSelectionValue(
+  selectedModelValue: string,
+  groups: readonly Pick<ChatModelPickerTargetGroup, "selectedValue">[] | undefined,
+): string {
+  return targetGroupsHoldSelection(groups) ? NO_CHAT_MODEL_SELECTED : selectedModelValue;
+}
+
+/** Fork (F108): the target row answering the chat (the bound agent, its current model). */
+export function isTargetOptionSelected(
+  group: Pick<ChatModelPickerTargetGroup, "selectedValue">,
+  value: string,
+): boolean {
+  return (
+    group.selectedValue !== undefined && group.selectedValue !== "" && group.selectedValue === value
+  );
+}
 
 /** Provider headings show "Groq 5"; a target group with rows shows its count the same way. */
 export function targetGroupCount(

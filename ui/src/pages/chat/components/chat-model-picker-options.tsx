@@ -258,7 +258,11 @@ export function ChatModelPickerTargetOption(props: ChatModelPickerTargetOptionPr
       data-chat-model-rank={rank()}
       data-chat-model-highlighted={highlighted() ? "" : undefined}
       style={{ "--chat-model-rank": rank() }}
-      class="chat-controls__inline-select-option chat-controls__model-option"
+      class={[
+        "chat-controls__inline-select-option chat-controls__model-option",
+        // Fork (F108): the target answering the chat is marked like the selected model.
+        { "chat-controls__inline-select-option--selected": Boolean(props.selected) },
+      ]}
       data-chat-model-option={`target:${props.groupId}:${props.entry.value}`}
       data-chat-model-target={props.entry.value}
       data-chat-model-index={props.index}
@@ -267,7 +271,7 @@ export function ChatModelPickerTargetOption(props: ChatModelPickerTargetOptionPr
       role="option"
       aria-posinset={search?.row(key())?.position}
       aria-setsize={search?.row(key())?.size}
-      aria-selected="false"
+      aria-selected={props.selected ? "true" : "false"}
       type="button"
       disabled={props.disabled}
       onMouseEnter={handleModelOptionMouseEnter}
@@ -287,7 +291,11 @@ export function ChatModelPickerTargetOption(props: ChatModelPickerTargetOptionPr
         </span>
       </span>
       <span class="chat-controls__model-option-action">
-        <ModelShortcut rowKey={key()} />
+        <Show when={props.selected} fallback={<ModelShortcut rowKey={key()} />}>
+          <span class="chat-controls__inline-select-check" aria-hidden="true">
+            <Icon name="check" />
+          </span>
+        </Show>
       </span>
     </button>
   );
