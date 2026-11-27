@@ -7,20 +7,23 @@ import path from "node:path";
  * so files the agent reads and writes there lie outside the workspace and "Show in Files" had no
  * folder to open. Returned in sessions.files.list `roots` and accepted back as its `root` param;
  * browsing one still needs the session's host-read authority.
- * Fork (F108): `acpCwd`, the cwd of the ACP session bound to the chat, comes first.
+ * Fork (F108): `acpCwd`, the cwd of the ACP session bound to the chat, comes first; then
+ * `acpSpawnCwd`, the agent's configured ACP working folder, so links in replies of an ACP agent
+ * resolve after the chat was handed back and the binding is gone.
  */
 export function resolveSessionBrowseRoots(params: {
   root: string | undefined;
   runCwd?: string | undefined;
   spawnedCwd?: string | undefined;
   acpCwd?: string | undefined;
+  acpSpawnCwd?: string | undefined;
 }): string[] {
   if (!params.root) {
     return [];
   }
   const root = path.resolve(params.root);
   const roots: string[] = [];
-  for (const candidate of [params.acpCwd, params.runCwd, params.spawnedCwd]) {
+  for (const candidate of [params.acpCwd, params.acpSpawnCwd, params.runCwd, params.spawnedCwd]) {
     const trimmed = candidate?.trim();
     if (!trimmed || !path.isAbsolute(trimmed)) {
       continue;

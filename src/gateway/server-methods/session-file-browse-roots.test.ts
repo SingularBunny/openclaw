@@ -81,6 +81,21 @@ describe("findSessionFileInBrowseRoots", () => {
     ).toEqual(["/acp", "/run"]);
   });
 
+  it("keeps the agent's configured ACP folder after the chat is unbound", () => {
+    expect(
+      resolveSessionBrowseRoots({
+        root: "/w",
+        acpCwd: undefined,
+        acpSpawnCwd: "/code",
+        runCwd: "/run",
+        spawnedCwd: "/run",
+      }),
+    ).toEqual(["/code", "/run"]);
+    expect(
+      resolveSessionBrowseRoots({ root: "/w", acpCwd: "/code", acpSpawnCwd: "/code", runCwd: "/run" }),
+    ).toEqual(["/code", "/run"]);
+  });
+
   it("returns the first root that has the file", async () => {
     const acp = makeRoot("docs/a.md");
     const run = makeRoot("docs/a.md");

@@ -1,8 +1,10 @@
 import { readAcpSessionMetaAsync } from "../../acp/runtime/session-meta.js";
 import { resolveAgentRunCwd } from "../../agents/agent-scope.js";
+import { resolveAgentEntry } from "../../agents/agent-scope-config.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { getSessionBindingService } from "../../infra/outbound/session-binding-service.js";
 import { isAcpSessionKey } from "../../sessions/session-key-utils.js";
+import { resolveUserPath } from "../../utils.js";
 import { resolveSessionBrowseRoots } from "./session-file-browse-roots.js";
 
 /**
@@ -45,7 +47,17 @@ export async function resolveBoundAcpSessionCwd(params: {
   return undefined;
 }
 
-/** Fork (F34, F108): the session's browse roots: bound ACP cwd, agent run cwd, session cwd. */
+/** The agent's `agents.entries.<id>.acp.cwd`, where its ACP sessions start without `--cwd`. */
+function resolveAgentAcpSpawnCwd(cfg: OpenClawConfig, agentId: string): string | undefined {
+  const configured = resolveAgentEntry(cfg, agentId)?.acp?.cwd?.trim();
+  return configured ? resolveUserPath(configured) : undefined;
+}
+
+/**
+ * Fork (F34, F108): the session's browse roots: bound ACP cwd, the agent's configured ACP working
+ * folder (`agents.entries.<id>.acp.cwd`, for replies of an ACP agent no longer bound), agent run
+ * cwd, session cwd.
+ */
 export async function resolveSessionFolderBrowseRoots(params: {
   cfg: OpenClawConfig;
   sessionKey: string | undefined;
@@ -56,6 +68,7 @@ export async function resolveSessionFolderBrowseRoots(params: {
   return resolveSessionBrowseRoots({
     root: params.root,
     acpCwd: await resolveBoundAcpSessionCwd(params),
+    acpSpawnCwd: resolveAgentAcpSpawnCwd(params.cfg, params.agentId),
     runCwd: resolveAgentRunCwd(params.cfg, params.agentId),
     spawnedCwd: params.spawnedCwd,
   });
