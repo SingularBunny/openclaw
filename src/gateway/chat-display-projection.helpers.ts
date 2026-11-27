@@ -3,7 +3,7 @@ import {
   asOptionalObjectRecord as readObjectRecord,
   asOptionalRecord as readRecord,
 } from "@openclaw/normalization-core/record-coerce";
-import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
+import { sliceUtf16Safe, truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import { isToolCallContentType, isToolResultContentType } from "../chat/tool-content.js";
 import { isMeaningfulMediaFact, readPersistedMediaFacts } from "../media/media-facts.js";
 import { isRelativeAssistantMediaReference, splitMediaOutput } from "../media/parse-output.js";
@@ -18,6 +18,8 @@ export type RoleContentMessage = {
 };
 
 export const DEFAULT_CHAT_HISTORY_TEXT_MAX_CHARS = 8_000;
+// Below this a preview is a snippet, and halves of it would read as noise: keep the head.
+const CHAT_HISTORY_HEAD_TAIL_MIN_CHARS = 1_000;
 
 /** Removes private yield inputs from a display copy without changing the source argument objects. */
 export function stripPrivateToolCallContextForDisplay(entry: Record<string, unknown>): boolean {
@@ -100,6 +102,7 @@ export function truncateChatHistoryText(
   maxChars: number = DEFAULT_CHAT_HISTORY_TEXT_MAX_CHARS,
   preserveExactPrefix = false,
   toolResultMaxChars?: number,
+  keepTail = false,
 ): { text: string; truncated: boolean } {
   let limit = maxChars;
   if (toolResultMaxChars !== undefined && toolResultMaxChars < Math.min(text.length, maxChars)) {
@@ -111,6 +114,16 @@ export function truncateChatHistoryText(
   }
   if (text.length <= limit) {
     return { text, truncated: false };
+  }
+  if (keepTail && !preserveExactPrefix && limit >= CHAT_HISTORY_HEAD_TAIL_MIN_CHARS) {
+    // An assistant reply ends with its conclusion, so the preview keeps both ends. The
+    // marker's extra newline comes out of the budget, so the preview is never longer.
+    const tailChars = Math.floor((limit - 1) / 2);
+    const head = truncateUtf16Safe(text, limit - 1 - tailChars);
+    const tail = sliceUtf16Safe(text, text.length - tailChars);
+    if (head.trim() || tail.trim()) {
+      return { text: `${head}\n...(truncated)...\n${tail}`, truncated: true };
+    }
   }
   const prefix = truncateUtf16Safe(text, limit);
   return {

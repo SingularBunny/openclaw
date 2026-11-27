@@ -268,6 +268,34 @@ describe("transcript display metadata", () => {
   );
 
   it.each([
+    { name: "string", wrap: (value: string) => value },
+    { name: "block", wrap: (value: string) => [text(value)] },
+  ])("keeps the conclusion of a long assistant $name reply in its preview", ({ wrap }) => {
+    const reply = `Intro. ${"progress ".repeat(2_000)}Final summary: all done.`;
+    const [projected] = sanitizeChatHistoryMessages([assistant(wrap(reply), {})]) as Array<{
+      content: string | Array<{ text: string }>;
+    }>;
+    const shown =
+      typeof projected?.content === "string" ? projected.content : projected?.content[0]?.text;
+    const [head, tail] = (shown ?? "").split("\n...(truncated)...\n");
+    expect(reply.startsWith(head ?? "missing")).toBe(true);
+    expect(tail?.endsWith("Final summary: all done.")).toBe(true);
+    expect(reply.endsWith(tail ?? "missing")).toBe(true);
+    expect((head?.length ?? 0) + (tail?.length ?? 0)).toBe(7_999);
+    expect(shown?.length).toBe(8_000 + "\n...(truncated)...".length);
+    expect(projected).toHaveProperty("__openclaw", { truncated: true, reason: "display-cap" });
+  });
+
+  it("keeps only the head of a long tool result preview", () => {
+    const output = `${"x".repeat(9_000)}END`;
+    const [projected] = sanitizeChatHistoryMessages([
+      { role: "toolResult", toolName: "exec", toolCallId: "call-1", content: [text(output)] },
+    ]) as Array<{ content: Array<{ text: string }> }>;
+    expect(projected?.content[0]?.text).not.toContain("END");
+    expect(output.startsWith(projected?.content[0]?.text ?? "missing")).toBe(true);
+  });
+
+  it.each([
     { changed: true, diff: "+line\n".repeat(40) },
     { cwd: "/workspace/".repeat(40), diff: "+short" },
   ])("marks capped details on standalone and nested tool results (%j)", (details) => {

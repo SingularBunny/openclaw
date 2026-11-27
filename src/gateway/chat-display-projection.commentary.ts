@@ -94,7 +94,7 @@ export function projectAssistantCommentaryFallbacks(
       commentaryContent.add(block);
       projectedUnphasedText ||= isAssistantTextContentType(readRecord(block)?.type);
     }
-    const projected = truncateChatHistoryText(text.join("\n"), maxChars);
+    const projected = truncateChatHistoryText(text.join("\n"), maxChars, false, undefined, true);
     const projectedMeta = projected.truncated
       ? {
           ...transcriptMeta,

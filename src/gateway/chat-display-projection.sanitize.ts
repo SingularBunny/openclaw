@@ -165,7 +165,13 @@ function projectChatHistoryMediaFacts(value: unknown): unknown[] | undefined {
 
 export function sanitizeChatHistoryContentBlock(
   block: unknown,
-  opts?: { preserveExactToolPayload?: boolean; maxChars?: number; toolResultMaxChars?: number },
+  opts?: {
+    preserveExactToolPayload?: boolean;
+    maxChars?: number;
+    toolResultMaxChars?: number;
+    /** Assistant reply text: a capped preview keeps its end as well as its start. */
+    keepTail?: boolean;
+  },
 ): { block: unknown; changed: boolean; truncated: boolean } {
   if (!block || typeof block !== "object") {
     return { block, changed: false, truncated: false };
@@ -236,6 +242,10 @@ export function sanitizeChatHistoryContentBlock(
       maxChars,
       preserveExactToolPayload && (field === "text" || field === "content"),
       field === "text" || field === "content" ? toolResultMaxChars : undefined,
+      opts?.keepTail === true &&
+        !preserveExactToolPayload &&
+        field === "text" &&
+        isAssistantTextContentType(entry.type),
     );
     entry[field] = res.text;
     changed ||= res.truncated;
@@ -299,7 +309,7 @@ function projectAssistantMixedToolContent(content: unknown[], maxChars: number):
     if (typeof entry.text !== "string" || !entry.text.trim()) {
       continue;
     }
-    const truncated = truncateChatHistoryText(entry.text, maxChars);
+    const truncated = truncateChatHistoryText(entry.text, maxChars, false, undefined, true);
     if (truncated.text.trim()) {
       projectedContent.push({ type: "text", text: truncated.text });
       hasVisibleText = true;
@@ -539,9 +549,17 @@ export function sanitizeChatHistoryMessage(
 
   const stripAssistantMedia =
     role === "assistant" && !shouldPreserveAssistantControlReplyText(entry);
+  // Long assistant replies end with their conclusion; tool payloads keep the exact head.
+  const keepAssistantTail = role === "assistant" && !preserveExactToolPayload;
 
   const projectText = (text: string) => {
-    const res = truncateChatHistoryText(text, maxChars, preserveExactToolPayload, resultMaxChars);
+    const res = truncateChatHistoryText(
+      text,
+      maxChars,
+      preserveExactToolPayload,
+      resultMaxChars,
+      keepAssistantTail,
+    );
     const controlStripped = stripAssistantMedia
       ? stripAssistantMediaDirectivesForDisplay(res.text, managedMedia.urls)
       : res.text;
@@ -573,6 +591,7 @@ export function sanitizeChatHistoryMessage(
         preserveExactToolPayload,
         maxChars: rawText === undefined ? maxChars : remainingText,
         toolResultMaxChars,
+        keepTail: keepAssistantTail,
       });
       if (rawText !== undefined) {
         remainingText -= rawText.length + 1;
