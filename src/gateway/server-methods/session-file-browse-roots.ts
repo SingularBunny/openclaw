@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -6,18 +7,20 @@ import path from "node:path";
  * so files the agent reads and writes there lie outside the workspace and "Show in Files" had no
  * folder to open. Returned in sessions.files.list `roots` and accepted back as its `root` param;
  * browsing one still needs the session's host-read authority.
+ * Fork (F108): `acpCwd`, the cwd of the ACP session bound to the chat, comes first.
  */
 export function resolveSessionBrowseRoots(params: {
   root: string | undefined;
   runCwd?: string | undefined;
   spawnedCwd?: string | undefined;
+  acpCwd?: string | undefined;
 }): string[] {
   if (!params.root) {
     return [];
   }
   const root = path.resolve(params.root);
   const roots: string[] = [];
-  for (const candidate of [params.runCwd, params.spawnedCwd]) {
+  for (const candidate of [params.acpCwd, params.runCwd, params.spawnedCwd]) {
     const trimmed = candidate?.trim();
     if (!trimmed || !path.isAbsolute(trimmed)) {
       continue;
@@ -62,4 +65,46 @@ export async function selectSessionBrowseRoot(params: {
     return { kind: "denied" };
   }
   return { kind: "ok", root: requested };
+}
+
+async function isFile(filePath: string): Promise<boolean> {
+  try {
+    return (await stat(filePath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fork (F108): a relative `path` missing from the session workspace, found in one of its browse
+ * roots instead (the bound ACP agent's cwd first). An ACP agent or the run cwd links files relative
+ * to its own folder, so a link in its reply named a file the workspace does not have. Only under
+ * the same host-read authority as files outside the workspace; absolute and `~` paths and files the
+ * workspace has are left alone. First hit wins.
+ */
+export async function findSessionFileInBrowseRoots(params: {
+  path: string;
+  browseRoots: readonly string[];
+  authorize: () => Promise<boolean>;
+}): Promise<{ root: string; path: string } | undefined> {
+  const requested = params.path.trim();
+  if (
+    !requested ||
+    params.browseRoots.length === 0 ||
+    path.isAbsolute(requested) ||
+    /^[A-Za-z]:[\\/]/.test(requested) ||
+    requested.startsWith("~")
+  ) {
+    return undefined;
+  }
+  if (!(await params.authorize())) {
+    return undefined;
+  }
+  for (const root of params.browseRoots) {
+    const candidate = path.resolve(root, requested);
+    if (await isFile(candidate)) {
+      return { root, path: candidate };
+    }
+  }
+  return undefined;
 }

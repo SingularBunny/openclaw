@@ -36,6 +36,30 @@ vi.mock("./open-path.js", async (importOriginal) => ({
   execOpenPath: openPath.execOpenPath,
 }));
 
+const boundAcp = vi.hoisted(() => ({
+  cwd: vi.fn(async (): Promise<string | undefined> => undefined),
+}));
+// mock-isolation: Fork (F108) tests bind the chat to an ACP session without a binding store.
+vi.mock("../../infra/outbound/session-binding-service.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../infra/outbound/session-binding-service.js")>();
+  return {
+    ...actual,
+    getSessionBindingService: () => ({
+      ...actual.getSessionBindingService(),
+      resolveByConversationAsync: async (ref: { channel: string; conversationId: string }) =>
+        ref.channel === "webchat" && (await boundAcp.cwd())
+          ? { targetSessionKey: "agent:main:acp:bound" }
+          : null,
+    }),
+  };
+});
+vi.mock("../../acp/runtime/session-meta.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../acp/runtime/session-meta.js")>()),
+  readAcpSessionMetaAsync: async (params: { sessionKey: string }) =>
+    params.sessionKey === "agent:main:acp:bound" ? { cwd: await boundAcp.cwd() } : undefined,
+}));
+
 const { sessionFilesMocks } = await import("./sessions-files.mocks.test-support.js");
 const hoisted = { ...sessionFilesMocks, execOpenPath: openPath.execOpenPath };
 
@@ -497,5 +521,89 @@ describe("sessions.files.reveal browse roots", () => {
       expectOkPayload(await reveal({ root: contained.runCwd }, contained.fixture)),
     ).toMatchObject({ ok: false, error: expect.stringContaining("outside its workspace") });
     expect(hoisted.execOpenPath).not.toHaveBeenCalled();
+  });
+});
+
+// Fork (F108): a bound ACP agent links files relative to its own cwd, not the chat's workspace.
+describe("sessions.files.get from the bound ACP agent's cwd", () => {
+  const prepareAcpCwd = (entry: Partial<InternalSessionEntry> = { permissionMode: "full" }) => {
+    const acpCwd = fs.realpathSync(outsideDirs.make("session-files-acp-cwd-"));
+    fs.mkdirSync(path.join(acpCwd, "docs"));
+    fs.writeFileSync(path.join(acpCwd, "docs", "antibot.md"), "# Antibot\n", "utf8");
+    boundAcp.cwd.mockResolvedValue(acpCwd);
+    return { acpCwd, fixture: prepareHostFileRead(entry) };
+  };
+  afterEach(() => {
+    boundAcp.cwd.mockReset();
+    boundAcp.cwd.mockResolvedValue(undefined);
+  });
+
+  it("finds a relative path missing from the workspace in the ACP cwd", async () => {
+    const { acpCwd, fixture } = prepareAcpCwd();
+    const filePath = path.join(acpCwd, "docs", "antibot.md");
+    const payload = await fixture.files.ok("get", "docs/antibot.md");
+    expect(payload.root).toBe(acpCwd);
+    expect(payload.file).toMatchObject({
+      content: "# Antibot\n",
+      path: filePath,
+      workspacePath: filePath,
+      missing: false,
+    });
+    expect(payload.file).not.toHaveProperty("hash");
+    const list = expectOkPayload(
+      await invoke("sessions.files.list", { sessionKey }, fixture.context, fixture.options),
+    );
+    expect(list.roots).toEqual([workspaceRoot, acpCwd]);
+  });
+
+  it("keeps the workspace file when both have it", async () => {
+    const { fixture } = prepareAcpCwd();
+    fs.mkdirSync(path.join(workspaceRoot, "docs"), { recursive: true });
+    fs.writeFileSync(path.join(workspaceRoot, "docs", "antibot.md"), "workspace\n", "utf8");
+    const payload = await fixture.files.ok("get", "docs/antibot.md");
+    expect(payload.root).toBe(workspaceRoot);
+    expect(payload.file.content).toBe("workspace\n");
+  });
+
+  it("does not look outside the workspace without host-read authority", async () => {
+    const { fixture } = prepareAcpCwd({ permissionMode: "read-only" });
+    expect((await fixture.files.error("get", "docs/antibot.md")).details).toMatchObject({
+      type: "session_file_not_found",
+      path: "docs/antibot.md",
+    });
+  });
+
+  it("leaves absolute paths unchanged", async () => {
+    const { acpCwd, fixture } = prepareAcpCwd();
+    const missing = path.join(workspaceRoot, "docs", "antibot.md");
+    expect((await fixture.files.error("get", missing)).details).toMatchObject({
+      type: "session_file_not_found",
+      path: missing,
+    });
+    const direct = await fixture.files.ok("get", path.join(acpCwd, "docs", "antibot.md"));
+    expect(direct.root).toBe(workspaceRoot);
+  });
+
+  it("downloads the file found in the ACP cwd", async () => {
+    using connection = createSessionFileDownloadClient();
+    const { fixture } = prepareAcpCwd();
+    const download = await fixture.files.ok("download", "docs/antibot.md", undefined, {
+      ...fixture.options,
+      ...connection,
+    });
+    expect(download.filename).toBe("antibot.md");
+    const fetched = await connection.fetch(download.url);
+    expect(Buffer.from(fetched.body as Uint8Array).toString("utf8")).toBe("# Antibot\n");
+  });
+
+  it("reveals the ACP cwd as a browse root", async () => {
+    const { acpCwd, fixture } = prepareAcpCwd();
+    const revealed = await invoke(
+      "sessions.files.reveal",
+      { key: sessionKey, root: acpCwd, path: "docs" },
+      { ...fixture.context, logGateway: { warn: vi.fn() } } as unknown as typeof fixture.context,
+      fixture.options,
+    );
+    expect(expectOkPayload(revealed)).toEqual({ ok: true, path: path.join(acpCwd, "docs") });
   });
 });

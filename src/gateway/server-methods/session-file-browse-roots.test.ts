@@ -1,5 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
-import { resolveSessionBrowseRoots, selectSessionBrowseRoot } from "./session-file-browse-roots.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  findSessionFileInBrowseRoots,
+  resolveSessionBrowseRoots,
+  selectSessionBrowseRoot,
+} from "./session-file-browse-roots.js";
 
 describe("resolveSessionBrowseRoots", () => {
   it("returns absolute folders outside the workspace, once each", () => {
@@ -47,5 +54,57 @@ describe("selectSessionBrowseRoot", () => {
     expect(
       await selectSessionBrowseRoot({ ...base, requested: "/cwd", authorize: async () => false }),
     ).toEqual({ kind: "denied" });
+  });
+});
+
+// Fork (F108): the bound ACP agent's cwd is a browse root, searched first for relative links.
+describe("findSessionFileInBrowseRoots", () => {
+  const dirs: string[] = [];
+  const makeRoot = (file?: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "browse-root-"));
+    dirs.push(dir);
+    if (file) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), "x");
+    }
+    return dir;
+  };
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("puts the ACP cwd first among the browse roots", () => {
+    expect(
+      resolveSessionBrowseRoots({ root: "/w", acpCwd: "/acp", runCwd: "/run", spawnedCwd: "/w" }),
+    ).toEqual(["/acp", "/run"]);
+  });
+
+  it("returns the first root that has the file", async () => {
+    const acp = makeRoot("docs/a.md");
+    const run = makeRoot("docs/a.md");
+    const authorize = vi.fn(async () => true);
+    await expect(
+      findSessionFileInBrowseRoots({ path: "docs/a.md", browseRoots: [acp, run], authorize }),
+    ).resolves.toEqual({ root: acp, path: path.join(acp, "docs/a.md") });
+    await expect(
+      findSessionFileInBrowseRoots({ path: "docs/b.md", browseRoots: [acp, run], authorize }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("needs host-read authority and leaves absolute and home paths alone", async () => {
+    const acp = makeRoot("docs/a.md");
+    const denied = vi.fn(async () => false);
+    await expect(
+      findSessionFileInBrowseRoots({ path: "docs/a.md", browseRoots: [acp], authorize: denied }),
+    ).resolves.toBeUndefined();
+    const authorize = vi.fn(async () => true);
+    for (const requested of [path.join(acp, "docs/a.md"), "~/docs/a.md", "C:/docs/a.md"]) {
+      await expect(
+        findSessionFileInBrowseRoots({ path: requested, browseRoots: [acp], authorize }),
+      ).resolves.toBeUndefined();
+    }
+    expect(authorize).not.toHaveBeenCalled();
   });
 });

@@ -13,7 +13,7 @@ import {
   validateSessionsFilesListParams,
   validateSessionsFilesSetParams,
 } from "../../../packages/gateway-protocol/src/index.js";
-import { resolveAgentRunCwd, resolveAgentWorkspaceDir } from "../../agents/agent-scope.js";
+import { resolveAgentWorkspaceDir } from "../../agents/agent-scope.js";
 import { loadAgentIdentityFromWorkspaceAsync } from "../../agents/identity-file.js";
 import { getAgentWorkspaceAccess } from "../../agents/workspace-access.js";
 import { DEFAULT_IDENTITY_FILENAME } from "../../agents/workspace-bootstrap-policy.js";
@@ -34,7 +34,11 @@ import type { SessionTranscriptReadScope } from "../session-transcript-readers.j
 import { retainGatewaySessionEntryReadOnly } from "../session-utils-read-lifetime.js";
 import type { GatewaySessionEntryRead } from "../session-utils-store.js";
 import { WORKSPACE_PREVIEW_MAX_BYTES } from "../workspace-file-limits.js";
-import { resolveSessionBrowseRoots, selectSessionBrowseRoot } from "./session-file-browse-roots.js";
+import { resolveSessionFolderBrowseRoots } from "./session-bound-acp-cwd.js";
+import {
+  findSessionFileInBrowseRoots,
+  selectSessionBrowseRoot,
+} from "./session-file-browse-roots.js";
 import {
   createSessionFileReadAuthority,
   sessionFileWorkspaceMatches,
@@ -346,6 +350,27 @@ async function handleSessionFilesRead(
         const repository = loaded.repository;
         retainedRepository = repository;
         assertCurrent();
+        // Fork (F34, F108): folders of this session besides the workspace (the bound ACP agent's
+        // cwd, the agent run cwd, the session cwd); none for repository and exec-node sessions.
+        const sessionBrowseRoots = async () =>
+          repository || source.entry?.execNode
+            ? []
+            : await resolveSessionFolderBrowseRoots({
+                cfg: source.cfg,
+                sessionKey: source.canonicalKey,
+                agentId,
+                root: loaded.root,
+                spawnedCwd: source.entry?.spawnedCwd,
+              });
+        // Fork (F108): a relative file missing from the workspace, found in one of those folders.
+        const findInBrowseRoots = async () =>
+          request.kind === "list" || repository
+            ? undefined
+            : await findSessionFileInBrowseRoots({
+                path: request.params.path,
+                browseRoots: await sessionBrowseRoots(),
+                authorize: hostRead.authorizeHostRead,
+              });
         if (request.kind !== "list" && loaded.readPath?.path === null) {
           respondSessionFileNotFound(respond, request.params.path, "outside_session_boundary");
           return;
@@ -377,6 +402,7 @@ async function handleSessionFilesRead(
             onGrantCreated: () => {
               downloadOwnsRead = true;
             },
+            fallbackPath: async () => (await findInBrowseRoots())?.path,
           });
           return;
         }
@@ -393,14 +419,7 @@ async function handleSessionFilesRead(
           };
           // Fork (F34): another folder of this session (agent run cwd, session cwd) instead of the
           // workspace, under the same host-read authority as files outside the workspace.
-          const browseRoots =
-            repository || source.entry?.execNode
-              ? []
-              : resolveSessionBrowseRoots({
-                  root: loaded.root,
-                  runCwd: resolveAgentRunCwd(source.cfg, agentId),
-                  spawnedCwd: source.entry?.spawnedCwd,
-                });
+          const browseRoots = await sessionBrowseRoots();
           const browse = await selectSessionBrowseRoot({
             requested: request.params.root,
             root: loaded.root,
@@ -462,7 +481,9 @@ async function handleSessionFilesRead(
           assertCurrent();
         } else {
           const query = { files: loaded.files, path: loaded.readPath?.path ?? request.params.path };
-          const fileResult =
+          let fileResult:
+            | Awaited<ReturnType<typeof getRepositoryArtifact>>
+            | Awaited<ReturnType<typeof getSessionWorkspaceFile>> =
             repository?.kind === "stored"
               ? await getRepositoryArtifact(repository, request.params.path)
               : repository
@@ -474,6 +495,24 @@ async function handleSessionFilesRead(
                     authorizeHostRead: hostRead.authorizeHostRead,
                   });
           assertCurrent();
+          if (!fileResult.file || fileResult.file.missing) {
+            // Fork (F108): e.g. a link in a bound ACP agent's reply, relative to the agent's cwd.
+            // Read as the out-of-workspace file it is; `root` reports the folder it was found in.
+            const fallback = await findInBrowseRoots();
+            const found = fallback
+              ? await getSessionWorkspaceFile({
+                  ...loaded,
+                  files: loaded.files,
+                  path: fallback.path,
+                  assertCurrent,
+                  authorizeHostRead: hostRead.authorizeHostRead,
+                })
+              : undefined;
+            assertCurrent();
+            if (fallback && found?.file && !found.file.missing) {
+              fileResult = { ...found, root: fallback.root };
+            }
+          }
           const { file } = fileResult;
           if (file && source.fileWorkspace?.historical) {
             delete file.hash;

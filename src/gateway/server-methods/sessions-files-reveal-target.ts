@@ -70,6 +70,7 @@ export type RevealRootSelection = { ok: true; root: string } | { ok: false; erro
 export async function selectRevealRoot(params: {
   requested: string | undefined;
   workspaceRoot: string;
+  acpCwd?: string | undefined;
   runCwd: string | undefined;
   spawnedCwd: string | undefined;
   authorize: () => Promise<boolean>;
@@ -79,6 +80,7 @@ export async function selectRevealRoot(params: {
     root: params.workspaceRoot,
     browseRoots: resolveSessionBrowseRoots({
       root: params.workspaceRoot,
+      acpCwd: params.acpCwd,
       runCwd: params.runCwd,
       spawnedCwd: params.spawnedCwd,
     }),

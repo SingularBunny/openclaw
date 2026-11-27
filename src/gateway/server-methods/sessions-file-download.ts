@@ -24,8 +24,11 @@ export async function respondSessionFileDownload(params: {
   assertSessionCurrent: () => void;
   release: () => void;
   onGrantCreated: () => void;
+  /** Fork (F108): where a relative path missing from the workspace was found instead. */
+  fallbackPath?: () => Promise<string | undefined>;
 }): Promise<void> {
   const { options, repository, hostRead } = params;
+  let path = params.path;
   const { respond } = options;
   if (!canCreateArtifactDownload(options.client)) {
     respond(
@@ -49,13 +52,13 @@ export async function respondSessionFileDownload(params: {
     repository?.kind === "active"
       ? repository.inspect("download", {
           files: params.loaded.files,
-          path: params.path,
+          path,
           offset,
           identity,
         })
       : readSessionFileDownloadWindow({
           ...params.loaded,
-          path: params.path,
+          path,
           offset,
           identity,
           authorizeHostRead: hostRead.authorizeHostRead,
@@ -63,8 +66,17 @@ export async function respondSessionFileDownload(params: {
         });
   const prepare = () =>
     repository?.kind === "stored" ? downloadRepositoryArtifact(repository, params.path) : read();
-  const initial = await prepare();
+  let initial = await prepare();
   assertCurrent();
+  if (initial.status === "missing" && repository?.kind !== "stored") {
+    const fallback = await params.fallbackPath?.();
+    assertCurrent();
+    if (fallback) {
+      path = fallback;
+      initial = await prepare();
+      assertCurrent();
+    }
+  }
   if (initial.status === "missing") {
     respond(
       false,
