@@ -86,6 +86,21 @@ describe("selectRevealRoot", () => {
     await expect(select(runCwd, false).result).resolves.toMatchObject({ ok: false });
   });
 
+  it("opens the agent's ACP working folder when no ACP session is bound", async () => {
+    const acpSpawnCwd = join(tmpdir(), "reveal-root", "code");
+    const authorize = vi.fn(async () => true);
+    await expect(
+      selectRevealRoot({
+        requested: acpSpawnCwd,
+        workspaceRoot,
+        acpSpawnCwd,
+        runCwd,
+        spawnedCwd: undefined,
+        authorize,
+      }),
+    ).resolves.toEqual({ ok: true, root: acpSpawnCwd });
+  });
+
   it("refuses any other path without asking for host reads", async () => {
     for (const requested of [join(runCwd, "notes"), join(tmpdir(), "elsewhere"), "shop", "/"]) {
       const { authorize, result } = select(requested);

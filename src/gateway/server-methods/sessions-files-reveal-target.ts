@@ -71,6 +71,7 @@ export async function selectRevealRoot(params: {
   requested: string | undefined;
   workspaceRoot: string;
   acpCwd?: string | undefined;
+  acpSpawnCwd?: string | undefined;
   runCwd: string | undefined;
   spawnedCwd: string | undefined;
   authorize: () => Promise<boolean>;
@@ -81,6 +82,7 @@ export async function selectRevealRoot(params: {
     browseRoots: resolveSessionBrowseRoots({
       root: params.workspaceRoot,
       acpCwd: params.acpCwd,
+      acpSpawnCwd: params.acpSpawnCwd,
       runCwd: params.runCwd,
       spawnedCwd: params.spawnedCwd,
     }),

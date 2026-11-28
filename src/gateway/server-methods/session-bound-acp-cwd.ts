@@ -48,7 +48,7 @@ export async function resolveBoundAcpSessionCwd(params: {
 }
 
 /** The agent's `agents.entries.<id>.acp.cwd`, where its ACP sessions start without `--cwd`. */
-function resolveAgentAcpSpawnCwd(cfg: OpenClawConfig, agentId: string): string | undefined {
+export function resolveAgentAcpSpawnCwd(cfg: OpenClawConfig, agentId: string): string | undefined {
   const configured = resolveAgentEntry(cfg, agentId)?.acp?.cwd?.trim();
   return configured ? resolveUserPath(configured) : undefined;
 }

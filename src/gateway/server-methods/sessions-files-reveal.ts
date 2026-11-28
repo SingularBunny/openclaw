@@ -12,7 +12,7 @@ import {
   resolveOpenPathCommand,
   sanitizePathForLog,
 } from "./open-path.js";
-import { resolveBoundAcpSessionCwd } from "./session-bound-acp-cwd.js";
+import { resolveAgentAcpSpawnCwd, resolveBoundAcpSessionCwd } from "./session-bound-acp-cwd.js";
 import { createSessionFileReadAuthority } from "./session-file-read-authority.js";
 import { openRevealFolder, selectRevealRoot } from "./sessions-files-reveal-target.js";
 import type { GatewayRequestHandlerOptions } from "./types.js";
@@ -43,6 +43,7 @@ async function selectSessionRevealRoot(
         sessionKey: loaded.canonicalKey,
         agentId,
       }),
+      acpSpawnCwd: resolveAgentAcpSpawnCwd(loaded.cfg, agentId),
       runCwd: resolveAgentRunCwd(loaded.cfg, agentId),
       spawnedCwd: loaded.entry?.spawnedCwd,
       authorize: hostRead.authorizeHostRead,
