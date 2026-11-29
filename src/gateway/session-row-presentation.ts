@@ -5,6 +5,7 @@ import { isIncognitoSessionKey } from "../routing/session-key.js";
 import { resolveSendPolicy } from "../sessions/send-policy.js";
 import { resolveActiveSessionAgentStatus } from "../sessions/session-agent-status.js";
 import { freezeTrustedJsonSnapshot } from "../shared/immutable-data.js";
+import { readBoundAcpSessionChatKey } from "./bound-acp-session-fork.js";
 import { prepareOperatorModelPresentation } from "./operator-model-presentation.js";
 import { serializedJsonArrayBytes } from "./serialized-json.js";
 import { gatewayClientSessionCreator } from "./server-methods/gateway-client-identity.js";
@@ -313,6 +314,7 @@ export function prepareProjectedSessionPresentation(
   ): GatewaySessionRow | null => {
     const run = active(record);
     const preparedFacts = record.facts?.present();
+    const boundAcpChatKey = readBoundAcpSessionChatKey(record.key);
     const childOwnerSessionKeys = resolveSessionChildOwners({
       key: record.key,
       entry: record.entry,
@@ -421,7 +423,9 @@ export function prepareProjectedSessionPresentation(
       facts[21] = run?.runIds?.length;
       // A changed child fact retires timestamped views even when the aggregate stays equal.
       facts[22] = childActivity.revision;
-      facts.length = 23;
+      // Fork (F109): the chat an ACP session is bound to changes without a row write.
+      facts[23] = boundAcpChatKey;
+      facts.length = 24;
       if (run?.runIds) {
         for (const id of run.runIds) {
           facts.push(id);
@@ -476,6 +480,9 @@ export function prepareProjectedSessionPresentation(
       preparedFacts,
     });
     row.childOwnerSessionKeys = [...childOwnerSessionKeys];
+    if (boundAcpChatKey) {
+      row.boundToSessionKey = boundAcpChatKey;
+    }
     row.fastMode = presentFastMode(row.fastMode);
     row.effectiveFastMode = presentFastMode(row.effectiveFastMode);
     if (sourceSwarm && excludedSwarmKeys) {

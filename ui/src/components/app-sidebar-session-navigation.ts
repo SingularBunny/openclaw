@@ -7,6 +7,7 @@ import { createQuestionPromptState } from "../app/question-prompt.ts";
 import type { PresencePayload } from "../app/user-profile.ts";
 import { rosterActivityStore } from "../lib/agents/roster-activity-store.ts";
 import type { SessionOwnerOption } from "../lib/session-owner.ts";
+import { isChatBoundAcpSessionRow } from "../lib/sessions/bound-acp-session-fork.ts";
 import {
   collectKnownSessionGroups,
   type SidebarSessionsGrouping,
@@ -800,7 +801,9 @@ export abstract class AppSidebarSessionNavigationElement extends AppSidebarBase 
   agentUnreadCount(agentId: string): number {
     const normalized = normalizeAgentId(agentId);
     const rows = this.selectedAgentSessionResult(normalized)?.sessions ?? [];
-    return this.sessionProjection.agentUnreadCount(normalized, rows, this);
+    // Fork (F109): a chat-bound ACP session's reply is unread in its chat, not as a row of its own.
+    const listed = rows.filter((row) => !isChatBoundAcpSessionRow(row));
+    return this.sessionProjection.agentUnreadCount(normalized, listed, this);
   }
 
   otherAgentsHaveUnread(): boolean {

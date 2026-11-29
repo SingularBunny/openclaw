@@ -116,6 +116,8 @@ export const SESSION_SIDEBAR_ROW_FIELDS: ReadonlySet<string> = new Set([
   "subagentRole",
   "subagentControlScope",
   "swarmGroupId",
+  // Fork (F109): an ACP session bound to a chat is not listed as a chat of its own.
+  "boundToSessionKey",
 ]);
 
 /** Expand before any list reconciliation so the renderer only consumes normal rows. */

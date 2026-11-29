@@ -133,6 +133,8 @@ export type GatewaySessionRow = Omit<GatewayWireSessionRow, "archivedBy" | "upda
     runtimeSampledAt?: number;
     /** Fork: the chat a job set up from it reports to (Gateway session-automation-parent-fork.ts). */
     automationParentKey?: string;
+    /** Fork (F109): the chat this ACP session is bound to (Gateway bound-acp-session-fork.ts). */
+    boundToSessionKey?: string | null;
   };
 
 export type SessionsListResult = SessionsListResultBase<

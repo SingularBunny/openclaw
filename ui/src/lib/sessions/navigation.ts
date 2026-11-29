@@ -7,6 +7,7 @@ import { isSystemCreatedSessionRow } from "../../../../src/shared/session-list-v
 import type { GatewayHelloOk } from "../../api/gateway.ts";
 import type { GatewaySessionRow, SessionsListResult } from "../../api/types.ts";
 import { sidebarShowsCronRow } from "./automation-child-fork.ts";
+import { isChatBoundAcpSessionRow } from "./bound-acp-session-fork.ts";
 import { parseCatalogSessionKey } from "./catalog-key.ts";
 import {
   isUiGlobalSessionKey,
@@ -170,6 +171,8 @@ export function sessionMatchesVisibleSessionScope(
     row.kind !== "global" &&
     row.kind !== "unknown" &&
     row.isDock !== true &&
+    // Fork (F109): an ACP session bound to a chat answers in that chat, not as a row of its own.
+    !isChatBoundAcpSessionRow(row) &&
     sidebarShowsCronRow(row, options.showCron) &&
     (options.showSystem === true || !isSystemCreatedSessionRow(row)) &&
     (!options.filterByAgent ||

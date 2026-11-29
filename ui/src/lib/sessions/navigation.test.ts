@@ -87,6 +87,29 @@ describe("resolveSessionNavigation", () => {
     ]);
   });
 
+  it("hides an ACP session bound to a chat but keeps standalone ACP sessions (F109)", () => {
+    const chat = session("dashboard:release", { updatedAt: 300 });
+    const bound = session("acp:8ebf53d1-f81c-4bb3-b066-6926f1b00a7f", {
+      updatedAt: 400,
+      hasActiveRun: true,
+      status: "running",
+      boundToSessionKey: chat.key,
+    });
+    const standalone = session("acp:0f6e0d43-7f39-4c55-9a4c-2c1d1d0e5c11", { updatedAt: 200 });
+    const rows = [bound, chat, standalone];
+    expect(keys(navigate(rows, { sessionKey: chat.key }))).toEqual([chat.key, standalone.key]);
+    // Opening the ACP session itself (a link in the chat) still shows the open session.
+    expect(keys(navigate(rows, { sessionKey: bound.key }))).toEqual([
+      bound.key,
+      chat.key,
+      standalone.key,
+    ]);
+    // A returned chat clears the binding; the ACP session is an ordinary row again.
+    expect(
+      keys(navigate([{ ...bound, boundToSessionKey: null }, chat], { sessionKey: chat.key })),
+    ).toEqual([bound.key, chat.key]);
+  });
+
   it("hides isolated heartbeat lanes unless showSystem opts in", () => {
     // Classification comes from persisted provenance, not a matching key suffix.
     const heartbeatLane = session("main:heartbeat", {

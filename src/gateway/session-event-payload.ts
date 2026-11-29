@@ -1,7 +1,9 @@
 import { sessionEntryForkedFromParent } from "../config/sessions/session-entry-lineage.js";
 import { isStaleLifecycleEventForSession } from "../config/sessions/session-run-lifecycle-projection.js";
 import type { AgentEventRuntimePayload } from "../infra/agent-events.js";
+import { isAcpSessionKey } from "../sessions/session-key-utils.js";
 import { deriveSessionUnread } from "../shared/session-unread.js";
+import { readBoundAcpSessionChatKey } from "./bound-acp-session-fork.js";
 import { deriveGatewaySessionLifecycleProjectionPatch } from "./session-lifecycle-projection.js";
 import type { GatewaySessionRow } from "./session-utils.js";
 
@@ -96,6 +98,10 @@ export function buildGatewaySessionSnapshot(params: {
     lastActivityAt: sessionRow.lastActivityAt,
     spawnedBy: sessionRow.spawnedBy,
     controlOwnerSessionKey: sessionRow.controlOwnerSessionKey ?? null,
+    // Fork (F109): the chat an ACP session is bound to; null clears a returned chat's binding.
+    ...(isAcpSessionKey(sessionRow.key)
+      ? { boundToSessionKey: readBoundAcpSessionChatKey(sessionRow.key) ?? null }
+      : {}),
     swarmGroupId: sessionRow.swarmGroupId,
     ...(!Object.hasOwn(sessionRow, "swarm") || omitUnscopedSwarm
       ? {}
