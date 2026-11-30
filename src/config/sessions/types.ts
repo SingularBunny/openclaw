@@ -635,6 +635,8 @@ type SessionEntryCore = SessionEntryProvenance &
      */
     pluginDebugEntries?: SessionPluginDebugEntry[];
     acp?: SessionAcpMeta;
+    /** Fork (F109): the chat a closed ACP session answered in; its leftover row is not a chat of its own. */
+    closedAcpChatKey?: string;
   };
 
 export interface SessionEntry extends SessionEntryCore {}

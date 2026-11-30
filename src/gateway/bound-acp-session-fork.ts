@@ -4,6 +4,9 @@
 //
 // Row presentation is synchronous, so the binding is read from a small cache: committed binding changes update it
 // directly, and an ACP key not seen yet (or a stale entry) is looked up in the background for the next presentation.
+//
+// `/acp close` ("Return to <model>") deletes the binding but keeps the session's row, so the close stores the chat in
+// the session entry (`closedAcpChatKey`); presentation passes it here and session events read it back.
 import { currentConversationBindingPublication } from "../infra/outbound/current-conversation-bindings.publication.js";
 import { listSessionBindingsBySessionsAsync } from "../infra/outbound/session-binding-service.js";
 import type { SessionBindingRecord } from "../infra/outbound/session-binding.types.js";
@@ -23,6 +26,8 @@ const cache = new Map<string, CacheEntry>();
 const pending = new Set<string>();
 /** Generation of the latest committed binding change that touched each target. */
 const touched = new Map<string, number>();
+/** Chats of closed ACP sessions, from their entries. */
+const closed = new Map<string, string>();
 let generation = 0;
 let lookup: Lookup = listSessionBindingsBySessionsAsync;
 let now: () => number = Date.now;
@@ -128,17 +133,26 @@ function refresh(sessionKey: string, key: string): void {
  */
 export function readBoundAcpSessionChatKey(
   sessionKey: string | undefined | null,
+  entry?: { closedAcpChatKey?: string },
 ): string | undefined {
   if (!sessionKey || !isAcpSessionKey(sessionKey)) {
     return undefined;
   }
   ensureSubscribed();
   const key = normalizeKey(sessionKey);
-  const entry = cache.get(key);
-  if (!entry || now() - entry.checkedAt > BOUND_ACP_SESSION_TTL_MS) {
+  if (entry) {
+    const closedChatKey = entry.closedAcpChatKey?.trim();
+    if (closedChatKey) {
+      closed.set(key, closedChatKey);
+    } else {
+      closed.delete(key);
+    }
+  }
+  const cached = cache.get(key);
+  if (!cached || now() - cached.checkedAt > BOUND_ACP_SESSION_TTL_MS) {
     refresh(sessionKey, key);
   }
-  return entry?.chatKey ?? undefined;
+  return cached?.chatKey ?? closed.get(key);
 }
 
 export const boundAcpSessionTesting = {
@@ -149,6 +163,7 @@ export const boundAcpSessionTesting = {
     cache.clear();
     pending.clear();
     touched.clear();
+    closed.clear();
     generation = 0;
     lookup = options.lookup ?? listSessionBindingsBySessionsAsync;
     now = options.now ?? Date.now;

@@ -799,6 +799,30 @@ describe("/acp command", () => {
     expect(result?.reply?.text).toContain(`Closed ACP session ${defaultAcpSessionKey}`);
   });
 
+  it("stores the chat a closed ACP session answered in, and nothing for other channels (F109)", async () => {
+    const chatKey = "agent:codex:dashboard:chat-1";
+    const close = async (record: SessionBindingRecord) => {
+      hoisted.updateSessionEntryMock.mockClear();
+      mockGatewaySessionResolution(null);
+      mockBoundThreadSession();
+      hoisted.sessionBindingListBySessionMock.mockReturnValue([record]);
+      hoisted.sessionBindingUnbindMock.mockResolvedValue([record]);
+      await runThreadAcpCommand("/acp close not-a-session-target");
+      return hoisted.updateSessionEntryMock.mock.calls;
+    };
+    const webchat = createSessionBinding({
+      targetSessionKey: defaultAcpSessionKey,
+      conversation: { channel: "webchat", accountId: "default", conversationId: chatKey },
+    }) as SessionBindingRecord;
+
+    const calls = await close(webchat);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0]).toMatchObject({ sessionKey: defaultAcpSessionKey, agentId: "codex" });
+    expect(await calls[0]?.[1]({} as never)).toEqual({ closedAcpChatKey: chatKey });
+
+    expect(await close(createBoundThreadSession() as SessionBindingRecord)).toHaveLength(0);
+  });
+
   it("reports an explicit bad ACP session token before requester fallback", async () => {
     mockGatewaySessionResolution(null);
     const params = createParams("/acp close not-a-session-target", baseCfg, {

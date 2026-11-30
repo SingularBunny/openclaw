@@ -314,7 +314,7 @@ export function prepareProjectedSessionPresentation(
   ): GatewaySessionRow | null => {
     const run = active(record);
     const preparedFacts = record.facts?.present();
-    const boundAcpChatKey = readBoundAcpSessionChatKey(record.key);
+    const boundAcpChatKey = readBoundAcpSessionChatKey(record.key, record.entry);
     const childOwnerSessionKeys = resolveSessionChildOwners({
       key: record.key,
       entry: record.entry,

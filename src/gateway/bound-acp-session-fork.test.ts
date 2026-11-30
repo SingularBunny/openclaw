@@ -104,6 +104,17 @@ describe("readBoundAcpSessionChatKey (F109)", () => {
     expect(lookup).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the chat of a closed session from its entry, also for reads without the entry", async () => {
+    boundAcpSessionTesting.reset({ lookup: lookupReturning([]) });
+    expect(readBoundAcpSessionChatKey(ACP_KEY, {})).toBeUndefined();
+    expect(readBoundAcpSessionChatKey(ACP_KEY, { closedAcpChatKey: CHAT_KEY })).toBe(CHAT_KEY);
+    await boundAcpSessionTesting.settle();
+    expect(readBoundAcpSessionChatKey(ACP_KEY)).toBe(CHAT_KEY);
+    // A session that carries no such mark (unbound, standalone) keeps its row.
+    expect(readBoundAcpSessionChatKey(ACP_KEY, {})).toBeUndefined();
+    expect(readBoundAcpSessionChatKey(CHAT_KEY, { closedAcpChatKey: CHAT_KEY })).toBeUndefined();
+  });
+
   it("does not let a lookup started before a binding change overwrite it", async () => {
     let resolveLookup: (value: Map<string, SessionBindingRecord[]>) => void = () => {};
     const lookup = vi.fn(

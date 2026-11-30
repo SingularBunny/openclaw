@@ -104,7 +104,7 @@ describe("resolveSessionNavigation", () => {
       chat.key,
       standalone.key,
     ]);
-    // A returned chat clears the binding; the ACP session is an ordinary row again.
+    // A session unbound without closing (`/session unbind`) is an ordinary row again.
     expect(
       keys(navigate([{ ...bound, boundToSessionKey: null }, chat], { sessionKey: chat.key })),
     ).toEqual([bound.key, chat.key]);

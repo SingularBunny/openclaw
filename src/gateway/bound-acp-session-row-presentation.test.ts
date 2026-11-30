@@ -74,6 +74,23 @@ it("marks sidebar rows of a chat-bound ACP session and clears the mark when the 
   });
 });
 
+it("keeps the mark on a closed session's row and in its change events", async () => {
+  await withOpenClawTestState({ scenario: "minimal" }, async () => {
+    boundAcpSessionTesting.reset({ lookup: async (keys) => new Map(keys.map((key) => [key, []])) });
+    seedRow(ACP_KEY, { sessionId: ACP_KEY, updatedAt: 1, closedAcpChatKey: CHAT_KEY });
+    using projection = await createTestProjection({ cfg: {}, modelCatalog: [] });
+    await projection.ensureMaterialized();
+    const row = prepareSessionRowPublication(projection, Date.now())()
+      .getPresentation()
+      .snapshot({ agentId: "main", key: ACP_KEY }, { rowMode: "sidebar" }).row!;
+    expect(row.boundToSessionKey).toBe(CHAT_KEY);
+    await boundAcpSessionTesting.settle();
+    expect(buildGatewaySessionSnapshot({ sessionRow: row })).toMatchObject({
+      boundToSessionKey: CHAT_KEY,
+    });
+  });
+});
+
 it("carries the bound chat in session change events of ACP sessions only", () => {
   boundAcpSessionTesting.reset({ lookup: async (keys) => new Map(keys.map((key) => [key, []])) });
   boundAcpSessionTesting.applyBindingFactChange(

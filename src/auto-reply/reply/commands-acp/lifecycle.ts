@@ -24,7 +24,9 @@ import {
   readChannelContextGatewayContextResolver,
 } from "../../../channels/message-access/admission-evidence.js";
 import { updateSessionEntry } from "../../../config/sessions/session-accessor.js";
+import { boundAcpChatKeyFromRecord } from "../../../gateway/bound-acp-session-fork.js";
 import { getGatewayLocalUserIngress } from "../../../gateway/local-user-ingress.js";
+import { logVerbose } from "../../../globals.js";
 import { formatErrorMessage } from "../../../infra/errors.js";
 import { getSessionBindingService } from "../../../infra/outbound/session-binding-service.js";
 import { getPluginRuntimeGatewayRequestScope } from "../../../plugins/runtime/gateway-request-scope.js";
@@ -439,6 +441,38 @@ export async function handleAcpSteerAction(
   });
 }
 
+/** Fork (F109): the chat an ACP session answers in (`--bind here`), or undefined. Never fails the close. */
+async function resolveBoundChatKey(sessionKey: string): Promise<string | undefined> {
+  try {
+    const records = await getSessionBindingService().listBySessionAsync(sessionKey);
+    return records.map((record) => boundAcpChatKeyFromRecord(record)).find(Boolean);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Fork (F109): a closed session keeps its row; the stored chat keeps that row out of the sidebar. */
+async function rememberClosedAcpChat(params: {
+  commandParams: HandleCommandsParams;
+  sessionKey: string;
+  agentId: string;
+  boundChatKey: string;
+}): Promise<void> {
+  try {
+    const { storePath } = resolveSessionStorePathForAcp({
+      sessionKey: params.sessionKey,
+      agentId: params.agentId,
+      cfg: params.commandParams.cfg,
+    });
+    await updateSessionEntry(
+      { storePath, agentId: params.agentId, sessionKey: params.sessionKey },
+      () => ({ closedAcpChatKey: params.boundChatKey }),
+    );
+  } catch (error) {
+    logVerbose(`acp close: chat of ${params.sessionKey} not stored: ${formatErrorMessage(error)}`);
+  }
+}
+
 export async function handleAcpCloseAction(
   params: HandleCommandsParams,
   restTokens: string[],
@@ -448,6 +482,8 @@ export async function handleAcpCloseAction(
     token: normalizeOptionalString(restTokens.join(" ")),
     run: async ({ acpManager, sessionKey, agentId }) => {
       let runtimeNotice;
+      // Fork (F109): the chat this session answered in, read before the unbind deletes it.
+      const boundChatKey = await resolveBoundChatKey(sessionKey);
       try {
         const closed = await acpManager.closeSession({
           assertActive: params.command.assertOwnerCurrent,
@@ -467,6 +503,9 @@ export async function handleAcpCloseAction(
         targetSessionKey: sessionKey,
         reason: "manual",
       });
+      if (boundChatKey) {
+        await rememberClosedAcpChat({ commandParams: params, sessionKey, agentId, boundChatKey });
+      }
 
       return commandReply(
         `✅ Closed ACP session ${sessionKey}${runtimeNotice}. Removed ${removedBindings.length} binding${removedBindings.length === 1 ? "" : "s"}.`,

@@ -90,7 +90,7 @@ export type GatewaySessionRow = Omit<SessionRow, "archivedBy" | "updatedAt" | "w
   /** Fork: the chat a job set up from it reports to; such a run session is not a chat of its own. */
   automationParentKey?: string;
   /** Fork (F109): the chat this ACP session is bound to (`--bind here`); it answers there, not as a chat. */
-  boundToSessionKey?: string;
+  boundToSessionKey?: string | null;
   subagentRunState?: SubagentRunState;
   hasActiveSubagentRun?: boolean;
   startedAt?: number;
