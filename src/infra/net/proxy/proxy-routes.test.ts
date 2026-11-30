@@ -5,9 +5,12 @@ import { shouldUseEnvHttpProxyForUrl } from "../proxy-env.js";
 import {
   applyCliBackendProxyEnv,
   isManagedProxyRouteDirect,
+  listProxyRouteUrls,
   matchProxyRoute,
   parseProxyRoutes,
   resolveCliBackendProxy,
+  resolveManagedProxyRouteForUrl,
+  resolveManagedProxyRouteUrl,
   resolveManagedProxyRoutes,
 } from "./proxy-routes.js";
 
@@ -82,19 +85,77 @@ describe("matchProxyRoute", () => {
 });
 
 describe("resolveManagedProxyRoutes", () => {
-  it("is unset without the variable and rejects URLs other than the managed proxy", () => {
+  it("is unset without the variable; the managed proxy URL itself means proxy", () => {
     expect(resolveManagedProxyRoutes({ env: {}, managedProxyUrl: PROXY }).kind).toBe("unset");
-    const other = resolveManagedProxyRoutes({
-      env: { OPENCLAW_PROXY_ROUTES: "openai.com=http://10.0.0.2:8080" },
-      managedProxyUrl: PROXY,
-    });
-    expect(other.kind).toBe("invalid");
     const same = resolveManagedProxyRoutes({
       env: { OPENCLAW_PROXY_ROUTES: "openai.com=http://127.0.0.1:3128/;*=direct" },
       managedProxyUrl: PROXY,
     });
-    expect(same.kind === "rules" && same.decide("api.openai.com")).toBe("proxy");
-    expect(same.kind === "rules" && same.decide("example.org")).toBe("direct");
+    expect(same.kind === "rules" && same.decide("api.openai.com")).toEqual({ kind: "proxy" });
+    expect(same.kind === "rules" && same.decide("example.org")).toEqual({ kind: "direct" });
+  });
+
+  // Fork (F110): any other proxy URL is a per-host route, not an invalid rule set.
+  it("keeps other proxy URLs as per-host routes", () => {
+    const other = resolveManagedProxyRoutes({
+      env: {
+        OPENCLAW_PROXY_ROUTES:
+          "openai.com=http://user:pw@10.0.0.2:8080;chat.openai.com=proxy;google.com=https://10.0.0.3:443",
+      },
+      managedProxyUrl: PROXY,
+    });
+    expect(other.kind).toBe("rules");
+    if (other.kind !== "rules") {
+      return;
+    }
+    expect(other.decide("api.openai.com")).toEqual({
+      kind: "url",
+      url: "http://user:pw@10.0.0.2:8080",
+    });
+    expect(other.decide("chat.openai.com")).toEqual({ kind: "proxy" });
+    expect(other.decide("www.google.com")).toEqual({ kind: "url", url: "https://10.0.0.3:443" });
+    expect(other.decide("example.org")).toEqual({ kind: "proxy" });
+  });
+});
+
+describe("resolveManagedProxyRouteForUrl (F110)", () => {
+  const routes = "openai.com=http://10.0.0.2:8080;github.com=direct";
+
+  it("returns the URL target only while a managed proxy is active", () => {
+    const env = managedEnv({ OPENCLAW_PROXY_ROUTES: routes });
+    expect(resolveManagedProxyRouteForUrl("https://api.openai.com/v1", env)).toEqual({
+      kind: "url",
+      url: "http://10.0.0.2:8080",
+    });
+    expect(resolveManagedProxyRouteUrl("wss://api.openai.com/v1/realtime", env)).toBe(
+      "http://10.0.0.2:8080",
+    );
+    expect(resolveManagedProxyRouteForUrl("https://api.github.com/", env)).toEqual({
+      kind: "direct",
+    });
+    expect(resolveManagedProxyRouteForUrl("https://example.org/", env)).toEqual({ kind: "proxy" });
+    // proxy.enabled=false: no managed proxy, so routes (URL targets included) do not apply.
+    const off = { OPENCLAW_PROXY_ROUTES: routes };
+    expect(resolveManagedProxyRouteForUrl("https://api.openai.com/", off)).toBeUndefined();
+    expect(resolveManagedProxyRouteUrl("https://api.openai.com/", off)).toBeUndefined();
+  });
+
+  it("leaves loopback, other schemes and unset rules upstream", () => {
+    const env = managedEnv({ OPENCLAW_PROXY_ROUTES: "*=http://10.0.0.2:8080" });
+    expect(resolveManagedProxyRouteForUrl("http://127.0.0.1:18789/", env)).toBeUndefined();
+    expect(resolveManagedProxyRouteForUrl("http://localhost/", env)).toBeUndefined();
+    expect(resolveManagedProxyRouteForUrl("ftp://example.org/", env)).toBeUndefined();
+    expect(resolveManagedProxyRouteForUrl("https://example.org/", managedEnv())).toBeUndefined();
+    // URL targets still use the env proxy agent path (which then swaps the hop).
+    expect(shouldUseEnvHttpProxyForUrl("https://example.org/", env)).toBe(true);
+  });
+
+  it("lists the distinct URL targets", () => {
+    const urls = listProxyRouteUrls({
+      OPENCLAW_PROXY_ROUTES: "a.com=http://p:1;b.com=http://p:1;*=http://q:2;c.com=direct",
+    });
+    expect([...urls].toSorted()).toEqual(["http://p:1", "http://q:2"]);
+    expect(listProxyRouteUrls({ OPENCLAW_PROXY_ROUTES: "a.com=bad" }).size).toBe(0);
   });
 });
 
@@ -130,6 +191,20 @@ describe("CLI backend child proxy env", () => {
     expect(resolveCliBackendProxy("google-gemini-cli", managedEnv())).toEqual({ kind: "inherit" });
   });
 
+  it("gives a known backend the proxy URL its API host is routed to (F110)", () => {
+    const routes = "anthropic.com=http://u:p@10.0.0.2:8080;*=proxy";
+    expect(
+      resolveCliBackendProxy("claude-cli", managedEnv({ OPENCLAW_PROXY_ROUTES: routes })),
+    ).toEqual({ kind: "url", url: "http://u:p@10.0.0.2:8080" });
+    expect(
+      resolveCliBackendProxy("codex-cli", managedEnv({ OPENCLAW_PROXY_ROUTES: routes })),
+    ).toEqual({ kind: "inherit" });
+    // Managed proxy off: the Gateway env is inherited unchanged.
+    expect(resolveCliBackendProxy("claude-cli", { OPENCLAW_PROXY_ROUTES: routes })).toEqual({
+      kind: "inherit",
+    });
+  });
+
   it("lets OPENCLAW_CLI_BACKEND_PROXY win per backend", () => {
     const env = managedEnv({
       OPENCLAW_PROXY_ROUTES: "*=direct",
@@ -161,5 +236,12 @@ describe("CLI backend child proxy env", () => {
     const inherit: Record<string, string | undefined> = { ...managedEnv() };
     applyCliBackendProxyEnv(inherit, { kind: "inherit" });
     expect(inherit).toEqual(managedEnv());
+  });
+});
+
+describe("fork feature flag (F110)", () => {
+  it("announces per-host proxy URLs to plugins", () => {
+    const features = (globalThis as Record<symbol, unknown>)[Symbol.for("openclaw.fork.features")];
+    expect(features instanceof Set && features.has("proxy-route-urls")).toBe(true);
   });
 });

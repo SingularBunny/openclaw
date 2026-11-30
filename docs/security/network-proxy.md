@@ -88,10 +88,11 @@ This fork can limit the managed proxy to chosen hosts. `OPENCLAW_PROXY_ROUTES` h
 - hosts are comma-separated suffixes: `anthropic.com` matches `anthropic.com` and every
   subdomain such as `api.anthropic.com`, case-insensitively and on any port; a leading `.` or `*.`
   is ignored. `*` is the rule for every other host;
-- the target is `proxy` (the managed proxy, `proxy.proxyUrl`), `direct`, or a proxy URL. In-process
-  routing (Proxyline) holds one proxy URL, so a URL target must equal `proxy.proxyUrl`; a rule set
-  that names another proxy URL is ignored with a warning (the URL is not logged) and everything uses
-  the proxy, as upstream;
+- the target is `proxy` (the managed proxy, `proxy.proxyUrl`), `direct`, or an `http://` / `https://`
+  proxy URL. A URL equal to `proxy.proxyUrl` is the same as `proxy`; any other URL sends those hosts
+  through that proxy (HTTP CONNECT for HTTPS and WebSocket targets; `user:password@` in the URL is sent
+  as proxy authentication and the URL is never logged). One connection pool is kept per distinct URL;
+  the pool of a URL that a reload removed is closed;
 - the most specific matching suffix wins; without a `*` rule unmatched hosts use the proxy.
 
 ```bash
@@ -104,17 +105,37 @@ openclaw config set env.vars.OPENCLAW_PROXY_ROUTES '"anthropic.com,claude.ai,cla
 openclaw config set env.vars.OPENCLAW_PROXY_ROUTES '"internal.example.com=direct"' --strict-json
 ```
 
-Unset, the fork routes like upstream. Loopback destinations always follow `proxy.loopbackMode`. A
+```bash
+# One provider through a second proxy, everything else through the managed proxy.
+openclaw config set env.vars.OPENCLAW_PROXY_ROUTES '"openai.com=http://user:password@10.0.0.5:8080;*=proxy"' --strict-json
+```
+
+Unset, the fork routes like upstream. The rules apply only while the managed proxy is on: with
+`proxy.enabled=false` (or no proxy URL) every host connects directly, URL targets included, so turning
+the proxy off still means "everything direct". Loopback destinations always follow `proxy.loopbackMode`. A
 direct route also applies to guarded fetches (web fetch, media downloads), which then keep local DNS
 pinning instead of delegating DNS to the proxy, and to provider transports that check proxy
 environment variables. The variable is read on every connection, so a config `env.vars` change applies
 without a Gateway restart; turning the managed proxy on or off (`proxy.*`) still restarts.
 
+Where a URL target applies: global `fetch`, undici requests and undici WebSockets (the Proxyline
+dispatcher), `node:http` / `node:https` requests (and WebSocket clients built on them, such as `ws`),
+guarded fetches and provider transports that use the environment-proxy dispatcher, Node proxy agents
+built from the environment (`createNodeProxyAgent({ mode: "env" })`, provider WebSockets), and CLI
+agent backends without their own `OPENCLAW_CLI_BACKEND_PROXY` rule (their child gets the URL as
+`HTTP(S)_PROXY`). A client that reads `HTTP(S)_PROXY` and builds its own proxy agent (for example the
+Telegram, Slack, Discord REST and xAI OAuth transports) sends such hosts through the managed proxy
+instead, never directly.
+
 Limits: a plugin that builds its own environment-proxy client for every request (for example
 Telegram's Bot API transport) still sends its hosts through `HTTP(S)_PROXY`. OpenClaw child
 processes inherit the variable and apply the same rules; other child programs see `HTTP(S)_PROXY`
 and `NO_PROXY` (loopback only) and send everything through the proxy, because `NO_PROXY` cannot
-express "only these hosts".
+express "only these hosts" or "this host through another proxy".
+
+Plugins can tell whether the Gateway supports URL targets: the process-wide set
+`globalThis[Symbol.for("openclaw.fork.features")]` holds `proxy-route-urls` (older forks accept only
+`proxy.proxyUrl` as a URL target and ignore a rule set naming another one).
 
 CLI agent backends (`claude-cli`, `google-gemini-cli`, and others) are such children. Their proxy env
 is chosen per backend with `OPENCLAW_CLI_BACKEND_PROXY` = `<backend id>=<proxy|direct|URL>;...`:

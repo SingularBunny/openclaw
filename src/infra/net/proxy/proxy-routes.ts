@@ -5,14 +5,21 @@
 // Route rules: `<host suffixes>=<target>` separated by `;`. Hosts are comma-separated suffixes
 // (`anthropic.com` matches `anthropic.com` and `api.anthropic.com`; case-insensitive; a leading
 // `.` or `*.` and a trailing dot are ignored) or `*` for every other host. Targets: `proxy` (the
-// managed proxy, `proxy.proxyUrl`), `direct`, or an http(s) proxy URL. The in-process router
-// (Proxyline) holds one proxy URL, so a URL target must be that managed proxy URL; otherwise the
-// whole rule set is rejected and routing stays upstream (everything through the proxy).
+// managed proxy, `proxy.proxyUrl`), `direct`, or an http(s) proxy URL.
+// Fork (F110): a URL target sends that host's requests through that proxy (HTTP CONNECT, or
+// forwarding for plain http; credentials in the URL are sent as proxy auth and never logged). A
+// URL equal to `proxy.proxyUrl` is the same as `proxy`. Rules apply only while the managed proxy
+// is active: with `proxy.enabled=false` everything stays direct, URL targets included.
 // The most specific (longest) matching suffix wins; without a `*` rule other hosts use the proxy.
 import { isLoopbackIpAddress } from "@openclaw/net-policy/ip";
 import { isHttpUrl } from "@openclaw/net-policy/url-protocol";
+import { registerForkFeature } from "../../fork-features.js";
 
 export const PROXY_ROUTES_ENV = "OPENCLAW_PROXY_ROUTES";
+
+// Fork (F110): lets plugins (fork-settings) offer per-site proxy URLs only on a fork that routes them.
+export const PROXY_ROUTE_URLS_FEATURE = "proxy-route-urls";
+registerForkFeature(PROXY_ROUTE_URLS_FEATURE);
 export const CLI_BACKEND_PROXY_ENV = "OPENCLAW_CLI_BACKEND_PROXY";
 
 /** Where a rule sends matching traffic. URL targets are secrets: never log them. */
@@ -156,17 +163,18 @@ function readParsedProxyRoutes(env: NodeJS.ProcessEnv): ParsedProxyRoutes | unde
   return cachedRoutes.parsed;
 }
 
-export type ManagedProxyRouteDecision = "proxy" | "direct";
+// Fork (F110): a URL target is its own decision; the managed proxy URL itself reads as "proxy".
+export type ManagedProxyRouteDecision =
+  | { kind: "proxy" }
+  | { kind: "direct" }
+  | { kind: "url"; url: string };
 
 export type ManagedProxyRouteResolution =
   | { kind: "unset" }
   | { kind: "invalid"; error: string }
   | { kind: "rules"; decide: (hostname: string) => ManagedProxyRouteDecision };
 
-/**
- * Resolves `OPENCLAW_PROXY_ROUTES` against the active managed proxy URL. URL targets must equal
- * that URL (Proxyline routes through one proxy); a different URL makes the rule set invalid.
- */
+/** Resolves `OPENCLAW_PROXY_ROUTES`; a URL target equal to the managed proxy URL means proxy. */
 export function resolveManagedProxyRoutes(params: {
   env?: NodeJS.ProcessEnv;
   managedProxyUrl: string | undefined;
@@ -178,23 +186,38 @@ export function resolveManagedProxyRoutes(params: {
   if (!parsed.ok) {
     return { kind: "invalid", error: parsed.error };
   }
-  const targets = [...parsed.value.routes.map((route) => route.target), parsed.value.fallback];
-  for (const target of targets) {
-    if (target?.kind === "url" && !sameProxyUrl(target.url, params.managedProxyUrl)) {
-      return {
-        kind: "invalid",
-        error:
-          "a rule names a proxy URL other than proxy.proxyUrl; in-process routing supports one " +
-          "proxy URL (use proxy or direct, or the same URL)",
-      };
-    }
-  }
   const routes = parsed.value;
+  const managedProxyUrl = params.managedProxyUrl;
   return {
     kind: "rules",
-    decide: (hostname) =>
-      matchProxyRoute(routes, hostname)?.kind === "direct" ? "direct" : "proxy",
+    decide: (hostname) => {
+      const target = matchProxyRoute(routes, hostname);
+      if (target?.kind === "direct") {
+        return { kind: "direct" };
+      }
+      if (target?.kind === "url" && !sameProxyUrl(target.url, managedProxyUrl)) {
+        return { kind: "url", url: target.url };
+      }
+      return { kind: "proxy" };
+    },
   };
+}
+
+/** Distinct URL targets of the current rules (for closing dispatchers of removed URLs). */
+export function listProxyRouteUrls(env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
+  const parsed = readParsedProxyRoutes(env);
+  const urls = new Set<string>();
+  if (parsed?.ok) {
+    for (const target of [
+      ...parsed.value.routes.map((route) => route.target),
+      parsed.value.fallback,
+    ]) {
+      if (target?.kind === "url") {
+        urls.add(target.url);
+      }
+    }
+  }
+  return urls;
 }
 
 /** True for localhost and loopback IP hosts; their routing belongs to proxy.loopbackMode. */
@@ -207,6 +230,44 @@ export function isLoopbackRouteHost(hostname: string): boolean {
 }
 
 /**
+ * Fork (F110): the route of a target URL while a managed proxy is active (`OPENCLAW_PROXY_ACTIVE`).
+ * Loopback hosts, unset or invalid rules, inactive proxies and non-http(s) URLs return undefined
+ * (upstream). ws/wss URLs route by host like http/https.
+ */
+export function resolveManagedProxyRouteForUrl(
+  targetUrl: string | URL,
+  env: NodeJS.ProcessEnv = process.env,
+  managedProxyUrl: string | undefined = env["HTTP_PROXY"],
+): ManagedProxyRouteDecision | undefined {
+  if (env["OPENCLAW_PROXY_ACTIVE"] !== "1") {
+    return undefined;
+  }
+  const url = targetUrl instanceof URL ? targetUrl : URL.parse(targetUrl);
+  if (!url || !["http:", "https:", "ws:", "wss:"].includes(url.protocol)) {
+    return undefined;
+  }
+  if (isLoopbackRouteHost(url.hostname)) {
+    return undefined;
+  }
+  const resolution = resolveManagedProxyRoutes({ env, managedProxyUrl });
+  return resolution.kind === "rules" ? resolution.decide(url.hostname) : undefined;
+}
+
+/** Fork (F110): the proxy URL a URL-target rule names for this target, if any. */
+export function resolveManagedProxyRouteUrl(
+  targetUrl: string | URL,
+  env: NodeJS.ProcessEnv = process.env,
+  managedProxyUrl?: string,
+): string | undefined {
+  const decision = resolveManagedProxyRouteForUrl(
+    targetUrl,
+    env,
+    managedProxyUrl ?? env["HTTP_PROXY"],
+  );
+  return decision?.kind === "url" ? decision.url : undefined;
+}
+
+/**
  * True when `OPENCLAW_PROXY_ROUTES` sends this URL directly while a managed proxy is active.
  * Loopback hosts, unset or invalid rules, and inactive proxies return false (upstream).
  */
@@ -215,15 +276,7 @@ export function isManagedProxyRouteDirect(
   env: NodeJS.ProcessEnv = process.env,
   managedProxyUrl: string | undefined = env["HTTP_PROXY"],
 ): boolean {
-  if (env["OPENCLAW_PROXY_ACTIVE"] !== "1") {
-    return false;
-  }
-  const url = URL.parse(targetUrl);
-  if (!url || isLoopbackRouteHost(url.hostname)) {
-    return false;
-  }
-  const resolution = resolveManagedProxyRoutes({ env, managedProxyUrl });
-  return resolution.kind === "rules" && resolution.decide(url.hostname) === "direct";
+  return resolveManagedProxyRouteForUrl(targetUrl, env, managedProxyUrl)?.kind === "direct";
 }
 
 /** API hosts of built-in CLI agent backends, used to default their child proxy env. */
@@ -265,8 +318,8 @@ export function parseCliBackendProxy(
 
 /**
  * Decides the proxy env of a CLI backend child. An explicit `OPENCLAW_CLI_BACKEND_PROXY` rule
- * wins; otherwise a known backend follows `OPENCLAW_PROXY_ROUTES` for its API host while a managed
- * proxy is active; anything else inherits the Gateway env (upstream).
+ * wins; otherwise a known backend follows `OPENCLAW_PROXY_ROUTES` for its API host (direct, or the
+ * rule's proxy URL) while a managed proxy is active; anything else inherits the Gateway env.
  */
 export function resolveCliBackendProxy(
   backendId: string,
@@ -282,8 +335,13 @@ export function resolveCliBackendProxy(
     }
   }
   const apiHost = CLI_BACKEND_API_HOSTS[id];
-  if (apiHost && isManagedProxyRouteDirect(`https://${apiHost}/`, env)) {
+  const route = apiHost ? resolveManagedProxyRouteForUrl(`https://${apiHost}/`, env) : undefined;
+  if (route?.kind === "direct") {
     return { kind: "direct" };
+  }
+  // Fork (F110): a URL-target rule for the backend's API host becomes the child's proxy env.
+  if (route?.kind === "url") {
+    return { kind: "url", url: route.url };
   }
   return { kind: "inherit" };
 }

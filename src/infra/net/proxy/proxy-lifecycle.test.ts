@@ -214,14 +214,22 @@ describe("startProxy", () => {
       expect(bypasses("https://other.example.org/")).toBe(false);
     });
 
-    it("accepts the managed proxy URL as a target and rejects other proxy URLs without logging them", async () => {
+    it("keeps URL-target hosts off the direct path and never logs a proxy URL", async () => {
       process.env["OPENCLAW_PROXY_ROUTES"] = "anthropic.com=http://127.0.0.1:3128;*=direct";
       await startProxy({ proxyUrl: "http://127.0.0.1:3128" });
       expect(bypasses("https://api.anthropic.com/")).toBe(false);
       expect(bypasses("https://example.com/")).toBe(true);
 
+      // Fork (F110): another proxy URL is a per-host route; Proxyline keeps the host "proxied" (the
+      // fork's route interception swaps the hop), so it is never sent directly.
       process.env["OPENCLAW_PROXY_ROUTES"] =
         "anthropic.com=http://user:secret@10.0.0.9:8080;*=direct";
+      expect(bypasses("https://api.anthropic.com/")).toBe(false);
+      expect(bypasses("https://example.com/")).toBe(true);
+      expect(vi.mocked(logWarn)).not.toHaveBeenCalled();
+
+      process.env["OPENCLAW_PROXY_ROUTES"] =
+        "anthropic.com=http://user:secret@10.0.0.9:8080;*=maybe";
       expect(bypasses("https://example.com/")).toBe(false);
       const warnings = vi.mocked(logWarn).mock.calls.map((call) => call[0]);
       expect(warnings.some((line) => line.includes("OPENCLAW_PROXY_ROUTES"))).toBe(true);

@@ -258,8 +258,9 @@ what the operator agreed to.
 `OPENCLAW_PROXY_ROUTES` decides, per destination host, whether the managed proxy (`proxy.proxyUrl`)
 carries a request or it connects directly: rules `<host suffixes>=<proxy|direct|URL>` separated by
 `;`, where a suffix matches the host and its subdomains and `*` covers every other host. A URL target
-must equal `proxy.proxyUrl`, because in-process routing uses one proxy. Unset, everything goes through
-the proxy as upstream. It is read on every connection. `OPENCLAW_CLI_BACKEND_PROXY` sets the proxy env
+sends those hosts through that proxy (`proxy.proxyUrl` itself means `proxy`). The rules apply only while
+the managed proxy is on; off, everything connects directly. Unset, everything goes through the proxy as
+upstream. It is read on every connection. `OPENCLAW_CLI_BACKEND_PROXY` sets the proxy env
 of CLI agent backend children per backend id (`proxy`, `direct`, or any proxy URL); without a rule, a
 known backend follows the route of its API host. Read on each CLI run. Both are described in
 [Network proxy](/security/network-proxy#fork-per-host-routes).

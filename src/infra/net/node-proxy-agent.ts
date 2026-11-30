@@ -5,6 +5,7 @@ import type { Agent as HttpsAgent, AgentOptions as HttpsAgentOptions } from "nod
 import { isIPv6 } from "node:net";
 import { matchesNoProxy, resolveEnvHttpProxyAgentOptions } from "./proxy-env.js";
 import { resolveActiveManagedProxyTlsOptions } from "./proxy/active-managed-proxy-tls.js";
+import { resolveManagedProxyRouteForUrl } from "./proxy/proxy-routes.js";
 import { loadProxyline } from "./proxyline-runtime.js";
 
 const UNSUPPORTED_PROXY_PROTOCOL_MESSAGE =
@@ -76,6 +77,15 @@ function resolveEnvNodeProxyTarget(
   const protocol = target.protocol === "https:" ? "https" : "http";
   if (matchesNoProxy(target, env)) {
     return undefined;
+  }
+  // Fork (F110): OPENCLAW_PROXY_ROUTES (managed proxy active) can send this host directly or
+  // through its own proxy URL instead of the managed proxy.
+  const route = resolveManagedProxyRouteForUrl(target, env);
+  if (route?.kind === "direct") {
+    return undefined;
+  }
+  if (route?.kind === "url") {
+    return { proxyUrl: proxyUrlWithDefaultScheme(route.url, protocol), protocol };
   }
   const proxyOptions = resolveEnvHttpProxyAgentOptions(env);
   const proxyUrl = protocol === "https" ? proxyOptions?.httpsProxy : proxyOptions?.httpProxy;
@@ -149,12 +159,41 @@ function createPerRequestEnvProxyAgent(
     getProxyForUrl: () => "",
   });
   const directRequest = router.addRequest.bind(router);
+  // Fork (F110): one fixed agent per route proxy URL, owned (and destroyed) by this router.
+  const routeAgents = new Map<string, ProxylineNodeAgent["addRequest"]>();
+  const routeAgent = (proxyUrl: string): ProxylineNodeAgent["addRequest"] => {
+    let add = routeAgents.get(proxyUrl);
+    if (!add) {
+      const agent = createFixedNodeProxyAgent(proxyUrl, {
+        protocol: options.protocol,
+        proxyTls: resolveActiveManagedProxyTlsOptions({ proxyUrl }),
+        agentOptions: options.agentOptions,
+        proxyConnect: options.proxyConnect,
+      });
+      agents.push(agent);
+      add = agent.addRequest.bind(agent);
+      routeAgents.set(proxyUrl, add);
+    }
+    return add;
+  };
   router.addRequest = (request, requestOptions) => {
     const protocol = request.protocol === "https:" ? "https" : "http";
     const host = isIPv6(request.host) ? `[${request.host}]` : request.host;
     const target = new URL(`${request.protocol}//${host}`);
     if (requestOptions.port) {
       target.port = String(requestOptions.port);
+    }
+    if (!matchesNoProxy(target, env)) {
+      // Fork (F110): OPENCLAW_PROXY_ROUTES, read per request so a hot env reload applies.
+      const hostRoute = resolveManagedProxyRouteForUrl(target);
+      if (hostRoute?.kind === "direct") {
+        directRequest(request, requestOptions);
+        return;
+      }
+      if (hostRoute?.kind === "url") {
+        routeAgent(hostRoute.url)(request, requestOptions);
+        return;
+      }
     }
     const route = matchesNoProxy(target, env) ? undefined : routes.get(protocol);
     if (route) {

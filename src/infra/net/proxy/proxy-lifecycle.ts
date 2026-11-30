@@ -19,6 +19,11 @@ import {
   stopActiveManagedProxyRegistration,
   type ActiveManagedProxyRegistration,
 } from "./active-proxy-state.js";
+import { resetProxyRouteDispatchers } from "./proxy-route-dispatchers.js";
+import {
+  captureNodeHttpMethods,
+  installManagedProxyRouteInterception,
+} from "./proxy-route-interception.js";
 import { isLoopbackRouteHost, resolveManagedProxyRoutes } from "./proxy-routes.js";
 import {
   loadManagedProxyTlsOptions,
@@ -45,6 +50,9 @@ let warnedInvalidProxyRoutes: string | undefined;
 
 // Fork: OPENCLAW_PROXY_ROUTES sends chosen hosts directly; read per request so a hot env reload
 // applies to the next connection. Loopback keeps proxy.loopbackMode.
+// Fork (F110): URL-target hosts stay "proxied" for Proxyline (so a surface the fork does not wrap
+// falls back to the managed proxy, never to direct); proxy-route-interception.ts sends them
+// through their own proxy URL.
 function isManagedProxyRouteBypass(url: string): boolean {
   const parsed = URL.parse(url);
   if (!parsed || isLoopbackRouteHost(parsed.hostname)) {
@@ -62,7 +70,7 @@ function isManagedProxyRouteBypass(url: string): boolean {
     }
     return false;
   }
-  return resolution.kind === "rules" && resolution.decide(parsed.hostname) === "direct";
+  return resolution.kind === "rules" && resolution.decide(parsed.hostname).kind === "direct";
 }
 
 const managedLoopbackBypassPolicy: ProxylineBypassPolicy = ({ url }) =>
@@ -123,6 +131,8 @@ function restoreInactiveProxyRuntime(snapshot: ProxyEnvSnapshot): void {
     logWarn(`proxy: failed to stop Proxyline: ${String(err)}`);
   }
   proxylineHandle = null;
+  // Fork (F110): Proxyline's stop restored node:http(s); drop the per-URL route dispatchers too.
+  resetProxyRouteDispatchers();
   applyProcessEnvKeys(ALL_PROXY_ENV_KEYS, snapshot);
   forceResetGlobalDispatcher();
   // If this process itself is a child of an active managed proxy, restoring the
@@ -189,6 +199,7 @@ export function ensureInheritedManagedProxyRoutingActive(): void {
   });
   const proxyTls = loadManagedProxyTlsOptionsSync(proxyCaFile);
   applyProxyEnv(proxyUrl, getActiveManagedProxyLoopbackMode() ?? "gateway-only", proxyCaFile);
+  const nodeHttpBefore = captureNodeHttpMethods();
   proxylineHandle = loadProxyline().installGlobalProxy({
     mode: "managed",
     proxyUrl,
@@ -197,6 +208,8 @@ export function ensureInheritedManagedProxyRoutingActive(): void {
     bypassPolicy: managedLoopbackBypassPolicy,
     undici: MANAGED_PROXY_UNDICI_OPTIONS,
   });
+  // Fork (F110): per-host proxy URLs from OPENCLAW_PROXY_ROUTES.
+  installManagedProxyRouteInterception(nodeHttpBefore);
   forceResetGlobalDispatcher({ preserveProxylineManaged: true });
 }
 
@@ -221,6 +234,7 @@ export async function startProxy(config: ProxyConfig | undefined): Promise<Proxy
 
   try {
     applyProxyEnv(proxyUrl, loopbackMode, proxyCaFile);
+    const nodeHttpBefore = captureNodeHttpMethods();
     proxylineHandle = loadProxyline().installGlobalProxy({
       mode: "managed",
       proxyUrl,
@@ -229,6 +243,8 @@ export async function startProxy(config: ProxyConfig | undefined): Promise<Proxy
       bypassPolicy: managedLoopbackBypassPolicy,
       undici: MANAGED_PROXY_UNDICI_OPTIONS,
     });
+    // Fork (F110): per-host proxy URLs from OPENCLAW_PROXY_ROUTES.
+    installManagedProxyRouteInterception(nodeHttpBefore);
     forceResetGlobalDispatcher({ preserveProxylineManaged: true });
   } catch (err) {
     stopActiveManagedProxyRegistration(registration);

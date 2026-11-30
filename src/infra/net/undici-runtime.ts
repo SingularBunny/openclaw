@@ -1,5 +1,7 @@
 import { toErrorObject } from "@openclaw/normalization-core/error-coercion";
 import { matchesNoProxy } from "./proxy-env.js";
+import { getProxyRouteUndiciDispatcher } from "./proxy/proxy-route-dispatchers.js";
+import { resolveManagedProxyRouteUrl } from "./proxy/proxy-routes.js";
 import {
   buildHttp1AgentOptions,
   buildHttp1ProxyAgentOptions,
@@ -157,6 +159,8 @@ export function createHttp1EnvHttpProxyAgent(
   if (proxies.size === 0) {
     return dispatcher;
   }
+  // Fork (F110): agent-level timeouts carried onto requests a route URL proxy dispatches.
+  const agentTimeouts = buildHttp1AgentOptions(options, timeoutMs);
   const owned = [dispatcher, ...proxies.values()];
   // Empty native children can close before proxied responses drain. Join and report
   // the whole owner set, while retaining the native close-after-destroy refusal.
@@ -177,6 +181,21 @@ export function createHttp1EnvHttpProxyAgent(
           const proxy = uri && proxies.get(uri);
           const bypassEnv =
             options?.noProxy === undefined ? process.env : { no_proxy: options.noProxy };
+          // Fork (F110): an OPENCLAW_PROXY_ROUTES URL target replaces the managed proxy hop.
+          const routeUrl =
+            proxy && origin && !matchesNoProxy(origin, bypassEnv)
+              ? resolveManagedProxyRouteUrl(origin)
+              : undefined;
+          if (routeUrl) {
+            return createProxyRouteUndiciDispatcher(routeUrl).dispatch(
+              {
+                ...request,
+                bodyTimeout: request.bodyTimeout ?? agentTimeouts.bodyTimeout,
+                headersTimeout: request.headersTimeout ?? agentTimeouts.headersTimeout,
+              },
+              handler,
+            );
+          }
           return proxy && origin && !matchesNoProxy(origin, bypassEnv)
             ? proxy.dispatch(request, handler)
             : target.dispatch(request, handler);
@@ -227,4 +246,12 @@ export function createHttp1ProxyAgent(
   return withUndiciErrorDiagnostics(
     new ProxyAgent({ ...prepared, proxyTls: buildProxyConnectOptions(prepared, timeoutMs) }),
   );
+}
+
+/**
+ * Fork (F110): the shared HTTP/1 dispatcher for an `OPENCLAW_PROXY_ROUTES` URL target, one per
+ * distinct URL; dispatchers of URLs removed by a hot env reload are closed on the next lookup.
+ */
+export function createProxyRouteUndiciDispatcher(proxyUrl: string): import("undici").Dispatcher {
+  return getProxyRouteUndiciDispatcher(proxyUrl, (uri) => createHttp1ProxyAgent({ uri }));
 }
