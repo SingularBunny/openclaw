@@ -200,6 +200,10 @@ configured command, so conversations resume with and without rules.
 - Loopback destinations are direct. With `proxy.enabled=false` no relay is used and the agent's command runs as it is.
 - A chat whose agent process started before the agent had any rule uses them after a Gateway restart; a new chat at
   once, and every later change on the next turn.
+- Proxy settings are not part of an agent's command identity: turning the proxy off and on or changing its address
+  (the proxy variables of an `env` command, their forms with a leading underscore, `-u` of those names,
+  `junie-via-pool --no-proxy`) replaces the agent process at its next turn and resumes the same conversation. Any
+  other change of the command is another agent.
 - The agent must use proxy credentials from its environment. `env -i`, a wrapper script that sets its own proxy and
   an agent on another machine (`ssh`) keep their own proxy.
 - `acpx.models.known` lists the models each agent last advertised.

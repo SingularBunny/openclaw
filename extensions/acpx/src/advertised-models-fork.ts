@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createFileSessionStore, type AcpAgentRegistry } from "acpx/runtime";
 import { splitCommandParts } from "./command-line.js";
-import { stripCommandProxyEnv } from "./model-proxy-relay-fork.js";
+import { isSameAgentCommand } from "./model-proxy-relay-fork.js";
 
 export type AcpAgentModels = {
   agent: string;
@@ -31,8 +31,7 @@ export async function listAdvertisedAcpModels(
   const commands = new Map<string, string[]>();
   for (const agent of from.agents) {
     try {
-      const command = splitCommandParts(from.registry.resolve(agent));
-      commands.set(agent, stripCommandProxyEnv(command).command);
+      commands.set(agent, splitCommandParts(from.registry.resolve(agent)));
     } catch {
       // An agent that cannot be resolved has no sessions to read.
     }
@@ -59,12 +58,9 @@ export async function listAdvertisedAcpModels(
     if (!record || advertised.length === 0) {
       continue;
     }
-    const own = stripCommandProxyEnv(record.agentArgv ?? record.agentCommand).command;
+    const own = record.agentArgv ?? record.agentCommand;
     const agent = [...commands].find(
-      ([name, command]) =>
-        !found.has(name) &&
-        command.length <= own.length &&
-        command.every((part, index) => part === own[index]),
+      ([name, command]) => !found.has(name) && isSameAgentCommand(own, command),
     )?.[0];
     if (agent) {
       const labels = record.acpx?.available_model_names ?? {};

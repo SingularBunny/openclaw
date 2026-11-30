@@ -7,7 +7,11 @@ import { fileURLToPath } from "node:url";
 import { createAgentRegistry, createFileSessionStore } from "acpx/runtime";
 import { listDirectoryTreeStrict } from "openclaw/plugin-sdk/file-access-runtime";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { stripCommandProxyEnv } from "./model-proxy-relay-fork.js";
+import {
+  isSameAgentCommand,
+  proxyFreeCommand,
+  stripCommandProxyEnv,
+} from "./model-proxy-relay-fork.js";
 import { promptJson as prompt, withProcessRuntime } from "./runtime-process.test-support.js";
 
 const script = fileURLToPath(new URL("../test/fixtures/proxy-probe-agent.mjs", import.meta.url));
@@ -180,6 +184,126 @@ posix("resumes with and without the relay when rules come and go between gateway
       timeoutMs: 15_000,
     }),
   );
+});
+
+const envCommand = (proxyEnv: string[], ...tail: string[]) => [
+  "/usr/bin/env",
+  "-u",
+  "ALL_PROXY",
+  ...proxyEnv,
+  process.execPath,
+  script,
+  ...tail,
+];
+const ON = ["HTTPS_PROXY=http://127.0.0.1:9", "no_proxy=localhost"];
+const OFF = ["_HTTPS_PROXY=http://127.0.0.1:9", "_no_proxy=localhost"];
+const MOVED = ["HTTPS_PROXY=http://127.0.0.1:8", "no_proxy=localhost"];
+
+/** A registry whose command can change while the runtime lives. */
+function changing(first: string[]) {
+  const state = { command: first };
+  return { state, registry: { resolve: () => state.command, list: () => ["probe"] } };
+}
+
+posix("resumes the same conversation after the proxy is turned off, on and moved", async () => {
+  const { state: agent, registry: agentRegistry } = changing(envCommand(ON));
+  await withProcessRuntime(
+    "acpx-proxy-switch",
+    async ({ runtime, state, create }) => {
+      const load = (id: string) => createFileSessionStore({ stateDir: state.root }).load(id);
+      let current = runtime;
+      const first = await current.ensureSession(session("chat"));
+      let last = await prompt(current, first, "m0");
+      expect(last.proxy).toBe("http://127.0.0.1:9");
+      const steps = [
+        ["off", OFF, null],
+        ["on", ON, "http://127.0.0.1:9"],
+        ["moved", MOVED, "http://127.0.0.1:8"],
+      ] as const;
+      for (const ensured of [true, false]) {
+        for (const [name, proxyEnv, proxy] of steps) {
+          // A config change reloads the plugin: a new runtime, with or without ensureSession.
+          await current.shutdown();
+          agent.command = envCommand([...proxyEnv]);
+          current = create({ sessionStore: createFileSessionStore({ stateDir: state.root }) });
+          const handle = ensured ? await current.ensureSession(session("chat")) : first;
+          expect(handle.backendSessionId).toBe(first.backendSessionId);
+          const turn = await prompt(current, handle, `${name}-${ensured}`);
+          expect(turn.proxy).toBe(proxy);
+          expect(turn.pid).not.toBe(last.pid);
+          expect(turn.history).toEqual([...last.history, `${name}-${ensured}`]);
+          expect((await load(first.acpxRecordId!))?.agentArgv).toEqual(agent.command);
+          last = turn;
+        }
+      }
+      // The same runtime: the running process is replaced, the conversation stays.
+      agent.command = envCommand(OFF);
+      const replaced = await current.ensureSession(session("chat"));
+      expect(replaced.backendSessionId).toBe(first.backendSessionId);
+      const turn = await prompt(current, replaced, "live-off");
+      expect(turn).toMatchObject({ proxy: null, history: [...last.history, "live-off"] });
+      expect(turn.pid).not.toBe(last.pid);
+      const same = await current.ensureSession(session("chat"));
+      expect((await prompt(current, same, "warm")).pid).toBe(turn.pid);
+      // A real change is another agent command: a new conversation.
+      await current.shutdown();
+      agent.command = envCommand(OFF, "--other");
+      current = create({ sessionStore: createFileSessionStore({ stateDir: state.root }) });
+      const other = await current.ensureSession(session("chat"));
+      expect(other.backendSessionId).not.toBe(first.backendSessionId);
+      expect((await prompt(current, other, "fresh")).history).toEqual(["fresh"]);
+    },
+    async ({ root }) => ({
+      agentRegistry,
+      sessionStore: createFileSessionStore({ stateDir: root }),
+      timeoutMs: 15_000,
+    }),
+  );
+});
+
+it("compares agent commands without their proxy settings", () => {
+  const junie = ["junie", "--acp=true"];
+  const same: [string[], string[]][] = [
+    [envCommand(ON), envCommand(OFF)],
+    [envCommand(ON), envCommand(MOVED)],
+    [["env", "-u", "_ALL_PROXY", "-uhttp_proxy", "--unset=no_proxy", ...junie], junie],
+    [
+      ["/x/junie-via-pool", "--no-proxy", "--junie", "j"],
+      ["/x/junie-via-pool", "--junie", "j"],
+    ],
+    [
+      ["/usr/bin/env", "X=1", "https_proxy=a", ...junie],
+      ["/usr/bin/env", "X=1", ...junie],
+    ],
+  ];
+  for (const [left, right] of same) {
+    expect(proxyFreeCommand(left)).toEqual(proxyFreeCommand(right));
+    expect(isSameAgentCommand(left, right) && isSameAgentCommand(right, left)).toBe(true);
+  }
+  const different: [string[], string[]][] = [
+    [envCommand(ON), [...envCommand(ON).slice(0, -1), "other.mjs"]],
+    [
+      ["env", "X=1", ...junie],
+      ["env", "X=2", ...junie],
+    ],
+    [["env", "-u", "HOME", ...junie], junie],
+    [["env", "__HTTPS_PROXY=a", ...junie], junie],
+    [
+      ["junie", "HTTPS_PROXY=a"],
+      ["junie", "HTTPS_PROXY=b"],
+    ],
+    [
+      ["junie", "--no-proxy"],
+      ["other", "--no-proxy"],
+    ],
+    [
+      ["/y/junie-via-pool", "--junie", "j"],
+      ["/x/junie-via-pool", "--junie", "j"],
+    ],
+  ];
+  for (const [left, right] of different) {
+    expect(isSameAgentCommand(left, right)).toBe(false);
+  }
 });
 
 it("takes only the proxy variables out of an env command", () => {

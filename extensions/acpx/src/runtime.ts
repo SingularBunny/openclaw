@@ -39,7 +39,7 @@ import {
   type AcpxAgentCommand,
 } from "./command-line.js";
 import type { AcpxPermissionMode } from "./config-schema.js";
-import { AcpxModelProxyRelays } from "./model-proxy-relay-fork.js";
+import { AcpxModelProxyRelays, isSameAgentCommand } from "./model-proxy-relay-fork.js";
 import {
   ensureSessionWithModelRef,
   withAcpxSessionOptions,
@@ -653,10 +653,17 @@ export class AcpxRuntime implements CompleteAcpRuntime {
       // Fork (F110): a turn on a restored session can come before any ensureSession.
       const agent = readAgentFromHandle(handle);
       if (agent && !this.modelProxy.isPrepared(generation.resource)) {
+        const configured = resolveAgentCommand({
+          agentName: agent,
+          agentRegistry: this.agentRegistry,
+        });
         await this.modelProxy.prepare({
           resource: generation.resource,
           agent,
-          command: snapshot.command,
+          command:
+            snapshot.command && configured && isSameAgentCommand(snapshot.command, configured)
+              ? configured
+              : snapshot.command,
         });
         snapshot = await this.loadOperationSnapshotForHandle(handle, generation);
       }
@@ -1042,9 +1049,16 @@ export class AcpxRuntime implements CompleteAcpRuntime {
     const restoration = await this.readReusableSession(input, stableLaunchCommand);
 
     this.generationRegistry.assertCurrentGeneration(generation);
-    const restoredInput = restoration?.resumeSessionId
-      ? { ...ensureInput, resumeSessionId: restoration.resumeSessionId }
-      : ensureInput;
+    // Fork (F110): a live process with other proxy settings is replaced, its conversation resumed.
+    const staleProxySessionId =
+      !restoration &&
+      !ensureInput.resumeSessionId &&
+      ensureInput.mode === "persistent" &&
+      this.modelProxy.hasStaleProxy(input.sessionKey)
+        ? await this.resumableSessionId(input.sessionKey)
+        : undefined;
+    const resumeSessionId = restoration?.resumeSessionId ?? staleProxySessionId;
+    const restoredInput = resumeSessionId ? { ...ensureInput, resumeSessionId } : ensureInput;
     const handle = await this.runWithLaunchLease({
       agent: restoredInput.agent,
       sessionKey: ensureInput.sessionKey,
@@ -1071,6 +1085,14 @@ export class AcpxRuntime implements CompleteAcpRuntime {
       ...(appliedModel ? { appliedModel } : {}),
       ...(dropInheritedCodexMax ? { appliedThinking: { kind: "dropped" as const } } : {}),
     };
+  }
+
+  private async resumableSessionId(resource: string): Promise<string | undefined> {
+    const record = await this.sessionStore.load(resource);
+    return record?.agentCapabilities?.loadSession ||
+      record?.agentCapabilities?.sessionCapabilities?.resume
+      ? record.acpSessionId
+      : undefined;
   }
 
   async *runTurn(input: Parameters<AcpRuntime["runTurn"]>[0]): AsyncIterable<AcpRuntimeEvent> {

@@ -88,7 +88,13 @@ const connection = new AgentSideConnection(
           sessionUpdate: "agent_message_chunk",
           content: {
             type: "text",
-            text: JSON.stringify({ reply, pid: process.pid, history: state.history }),
+            text: JSON.stringify({
+              reply,
+              pid: process.pid,
+              // Without its credential: replies are stored.
+              proxy: process.env.HTTPS_PROXY ? new URL(process.env.HTTPS_PROXY).origin : null,
+              history: state.history,
+            }),
           },
         },
       });

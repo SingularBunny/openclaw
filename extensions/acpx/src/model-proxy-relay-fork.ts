@@ -13,12 +13,16 @@ type RelaySession = {
   agentProxyUrl?: string;
   model?: string;
   activeTurns: number;
+  /** The command the live process was started with. */
+  live?: string[];
   processes: number;
   released: boolean;
 };
 
 const PROXY_VARS = new Set(["https_proxy", "http_proxy", "all_proxy", "no_proxy"]);
 const isProxyVar = (name: string) => PROXY_VARS.has(name.toLowerCase());
+/** Also a variable switched off by the Proxy page: a leading underscore. */
+const isProxyVarOrParked = (name: string) => isProxyVar(name.replace(/^_/, ""));
 
 export type StrippedProxyEnv = {
   command: string[];
@@ -29,7 +33,10 @@ export type StrippedProxyEnv = {
 };
 
 /** Takes the proxy variables out of an `env NAME=value … program` command. */
-export function stripCommandProxyEnv(command: AcpxAgentCommand): StrippedProxyEnv {
+export function stripCommandProxyEnv(
+  command: AcpxAgentCommand,
+  matches: (name: string) => boolean = isProxyVar,
+): StrippedProxyEnv {
   const parts = splitCommandParts(command);
   if ((parts[0]?.split(/[\\/]/).pop() ?? "") !== "env") {
     return { command: parts, ignoresEnvironment: false };
@@ -45,15 +52,15 @@ export function stripCommandProxyEnv(command: AcpxAgentCommand): StrippedProxyEn
     const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/.exec(part);
     if (unset !== undefined) {
       index += 1;
-      if (!isProxyVar(unset)) {
+      if (!matches(unset)) {
         kept.push(part, unset);
       }
     } else if (joined !== undefined) {
-      if (!isProxyVar(joined)) {
+      if (!matches(joined)) {
         kept.push(part);
       }
     } else if (assignment) {
-      if (isProxyVar(assignment[1]!)) {
+      if (matches(assignment[1]!)) {
         found.set(assignment[1]!.toLowerCase(), assignment[2]!.trim());
       } else {
         kept.push(part);
@@ -75,6 +82,43 @@ export function stripCommandProxyEnv(command: AcpxAgentCommand): StrippedProxyEn
     ...(noProxy ? { noProxy } : {}),
     ignoresEnvironment,
   };
+}
+
+/**
+ * The command without its proxy settings: what decides that a saved session belongs to this agent.
+ * Turning the proxy off and on or changing its address is not another agent.
+ */
+export function proxyFreeCommand(command: AcpxAgentCommand): string[] {
+  const stripped = stripCommandProxyEnv(command, isProxyVarOrParked).command;
+  const parts =
+    baseName(stripped[0]) === "env" && isProgram(stripped[1]) ? stripped.slice(1) : stripped;
+  return baseName(parts[0]) === "junie-via-pool" && parts[1] === "--no-proxy"
+    ? [parts[0]!, ...parts.slice(2)]
+    : parts;
+}
+
+const baseName = (part: string | undefined) => part?.split(/[\\/]/).pop() ?? "";
+// An `env` left with nothing to set only runs its program.
+const isProgram = (part: string | undefined) =>
+  part !== undefined && !part.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(part);
+
+/** The record's command carried over to `current`, when they differ only in proxy settings. */
+function withCurrentProxy(
+  recorded: readonly string[],
+  current: readonly string[],
+): string[] | undefined {
+  const own = proxyFreeCommand([...recorded]);
+  const wanted = proxyFreeCommand([...current]);
+  // Leases and Codex options follow the configured command.
+  return startsWith(own, wanted) ? [...current, ...own.slice(wanted.length)] : undefined;
+}
+
+/** Whether a recorded command is the configured one, proxy settings aside. */
+export function isSameAgentCommand(
+  recorded: AcpxAgentCommand,
+  configured: AcpxAgentCommand,
+): boolean {
+  return withCurrentProxy(splitCommandParts(recorded), splitCommandParts(configured)) !== undefined;
 }
 
 function startsWith(command: readonly string[], prefix: readonly string[]): boolean {
@@ -151,16 +195,27 @@ export class AcpxModelProxyRelays {
       }
     }
     session.released = false;
+    const original = splitCommandParts(command);
+    const launched = session.relay ? stripped.command : original;
+    this.commands.set(resource, { original, launched });
     if (!session.relay) {
       return { command };
     }
-    this.commands.set(resource, {
-      original: splitCommandParts(command),
-      launched: stripped.command,
-    });
     session.agentProxyUrl = stripped.proxyUrl;
     session.model ??= params.model?.trim() || undefined;
     return { command: stripped.command, env: { ...session.relay.env } };
+  }
+
+  /** The live process of this session was started with other proxy settings. */
+  hasStaleProxy(resource: string): boolean {
+    const live = this.sessions.get(resource)?.live;
+    const launched = this.commands.get(resource)?.launched;
+    return Boolean(
+      live &&
+      launched &&
+      renderAgentCommand(live) !== renderAgentCommand(launched) &&
+      isSameAgentCommand(live, launched),
+    );
   }
 
   isPrepared(resource: string): boolean {
@@ -172,17 +227,23 @@ export class AcpxModelProxyRelays {
     const resource = record && (record.name ?? record.acpxRecordId);
     const session = resource ? this.sessions.get(resource) : undefined;
     const commands = resource ? this.commands.get(resource) : undefined;
-    if (!record || !session?.relay || !commands) {
+    if (!record || !session || !commands) {
       return record;
     }
+    // A record saved with other proxy settings is the same agent; a live process keeps the command
+    // it was started with, so that a change replaces it.
+    const argv =
+      record.agentArgv && withCurrentProxy(record.agentArgv, session.live ?? commands.launched);
+    const command = argv ? { agentCommand: renderAgentCommand(argv), agentArgv: argv } : {};
+    if (!session.relay) {
+      return argv && command.agentCommand !== record.agentCommand
+        ? { ...record, ...command }
+        : record;
+    }
     session.model = recordModel(record) ?? session.model;
-    const own = record.agentArgv ? stripCommandProxyEnv(record.agentArgv).command : undefined;
     return {
       ...record,
-      // A record saved with another proxy address is the same agent.
-      ...(own && startsWith(own, commands.launched)
-        ? { agentCommand: renderAgentCommand(own), agentArgv: own }
-        : {}),
+      ...command,
       acpx: {
         ...record.acpx,
         session_options: {
@@ -260,6 +321,7 @@ export class AcpxModelProxyRelays {
     const session = this.sessions.get(resource);
     if (session) {
       session.processes += 1;
+      session.live = this.commands.get(resource)?.launched;
     }
   }
 
@@ -267,6 +329,9 @@ export class AcpxModelProxyRelays {
     const session = this.sessions.get(resource);
     if (session) {
       session.processes = Math.max(0, session.processes - 1);
+      if (session.processes === 0) {
+        session.live = undefined;
+      }
       await this.closeReleased(resource, session);
     }
   }
