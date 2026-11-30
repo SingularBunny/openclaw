@@ -12,6 +12,8 @@ import {
 import { withTrustedEnvProxyGuardedFetchMode } from "../infra/net/fetch-guard.js";
 import { wrapGuardedBodyStream } from "../infra/net/guarded-body-stream.js";
 import { shouldUseEnvHttpProxyForUrl } from "../infra/net/proxy-env.js";
+import { withModelProxyDecision } from "../infra/net/proxy/model-proxy-context.js";
+import { resolveModelProxyDecision } from "../infra/net/proxy/model-proxy.js";
 import { formatModelTransportContext } from "../llm/model-transport-context.js";
 import type { Model } from "../llm/types.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
@@ -281,10 +283,16 @@ export function buildGuardedModelFetch(
 ): typeof fetch {
   const assertAuthCurrent = getProviderAuthAuthority(model);
   const requestConfig = resolveModelRequestPolicy(model);
-  const dispatcherPolicy = buildProviderRequestDispatcherPolicy(requestConfig);
+  const configuredDispatcherPolicy = buildProviderRequestDispatcherPolicy(requestConfig);
   const requestTimeoutMs = resolveModelRequestTimeoutMs(model, timeoutMs);
   return async (input, init) => {
     assertAuthCurrent?.();
+    // Fork (F110): OPENCLAW_MODEL_PROXY, per request. A rule beats models.providers.*.request.proxy;
+    // the target's TLS settings stay.
+    const modelProxy = resolveModelProxyDecision({ provider: model.provider, modelId: model.id });
+    const dispatcherPolicy = modelProxy
+      ? buildProviderRequestDispatcherPolicy({ ...requestConfig, proxy: { configured: false } })
+      : configuredDispatcherPolicy;
     const diagnosticContext = formatModelTransportContext();
     let localServiceLease: ProviderLocalServiceLease | undefined;
     const request = input instanceof Request ? new Request(input, init) : undefined;
@@ -353,7 +361,9 @@ export function buildGuardedModelFetch(
     };
     let result: Awaited<ReturnType<typeof fetchWithProviderHttpGuard>>;
     const fetchStartedAt = Date.now();
-    const useEnvProxy = !dispatcherPolicy && shouldUseEnvHttpProxyForUrl(url);
+    const useEnvProxy =
+      !dispatcherPolicy &&
+      withModelProxyDecision(modelProxy, () => shouldUseEnvHttpProxyForUrl(url));
     emitModelTransportDebug(
       log,
       `[model-fetch] start provider=${model.provider} api=${model.api} model=${model.id} ` +
@@ -368,10 +378,12 @@ export function buildGuardedModelFetch(
         rawHeaders,
         localServiceSignal,
       );
-      result = await fetchWithProviderHttpGuard(
-        useEnvProxy
-          ? withTrustedEnvProxyGuardedFetchMode(guardedFetchOptions)
-          : guardedFetchOptions,
+      result = await withModelProxyDecision(modelProxy, () =>
+        fetchWithProviderHttpGuard(
+          useEnvProxy
+            ? withTrustedEnvProxyGuardedFetchMode(guardedFetchOptions)
+            : guardedFetchOptions,
+        ),
       );
     } catch (error) {
       const remediatedError = withModelProviderNetworkRemediation(

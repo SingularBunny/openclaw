@@ -211,6 +211,9 @@ describe("generic plugin-owned live session registry", () => {
     [{ systemPrompt: "Changed system policy." }, false],
     [{ args: ["--resume", "native-session", "--effort", "max"] }, false],
     [{ env: { PATH: "/usr/bin:/bin", CLAUDE_CODE_EFFORT_LEVEL: "max" } }, false],
+    // Fork (F110): a warm process is not reused when its model's proxy changed.
+    [{ env: { PATH: "/usr/bin:/bin", HTTPS_PROXY: "http://proxy.test:1" } }, false],
+    [{ env: { PATH: "/usr/bin:/bin", OPENCLAW_CLI_MODEL_PROXY: "1" } }, false],
     [
       { mcpConfigHash: "stable", args: ["--resume", "native-session", "--mcp-config", "/tmp/b"] },
       true,

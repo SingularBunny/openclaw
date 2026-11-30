@@ -262,7 +262,9 @@ sends those hosts through that proxy (`proxy.proxyUrl` itself means `proxy`). Th
 the managed proxy is on; off, everything connects directly. Unset, everything goes through the proxy as
 upstream. It is read on every connection. `OPENCLAW_CLI_BACKEND_PROXY` sets the proxy env
 of CLI agent backend children per backend id (`proxy`, `direct`, or any proxy URL); without a rule, a
-known backend follows the route of its API host. Read on each CLI run. Both are described in
+known backend follows the route of its API host. Read on each CLI run. `OPENCLAW_MODEL_PROXY` gives one
+model its own proxy (`<provider>/<model id>=<proxy|direct|URL>;...`, `<provider>/*` for a provider) and
+beats both. Read on every model request and CLI run. All three are described in
 [Network proxy](/security/network-proxy#fork-per-host-routes).
 
 ### Filesystem observation

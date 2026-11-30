@@ -11,13 +11,16 @@ import {
   resolveModelRequestTimeoutMs,
 } from "../agents/provider-transport-fetch.js";
 import { hasGuardedFetchBeforeRequest } from "../infra/net/fetch-request-authority.js";
+import {
+  modelProxyIdentity,
+  runDetachedKeepingModelProxy,
+} from "../infra/net/proxy/model-proxy-context.js";
 import { redactSecrets, redactToolPayloadText } from "../logging/redact.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { normalizeAnthropicInlineContentBlocks } from "../media/anthropic-inline-images.js";
 import { getProviderAuthAuthority } from "../plugins/provider-auth-authority.js";
 import { swapSecretSentinelsInText } from "../secrets/sentinel.js";
 import { trackAsyncWork } from "../shared/async-work-scope.js";
-import { runInDetachedAsyncContext } from "../shared/detached-async-context.js";
 import {
   freezeJsonSnapshot,
   isDeeplyFrozenPlainData,
@@ -42,7 +45,9 @@ configureAiTransportHost({
   // SDK loading can follow agent setup; retain its installed runtime ports.
   ...getDefaultAiTransportHost(),
   immutableData: { freezeJsonSnapshot, isDeeplyFrozenPlainData, isPlainData },
-  runInDetachedAsyncContext,
+  // Fork (F110): a cached socket connects through the proxy of the model request that opened it.
+  runInDetachedAsyncContext: runDetachedKeepingModelProxy,
+  networkRouteIdentity: () => modelProxyIdentity(),
   observePendingProviderWork: (pending) => {
     void trackAsyncWork(() => pending).catch(() => {});
   },

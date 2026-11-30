@@ -193,6 +193,8 @@ function prepareWebSocketConnection(client: OpenAI, headers: ModelRequestHeaders
         resolvedApiKey,
         client.baseURL,
         Object.entries(resolvedHeaders).toSorted(([a], [b]) => a.localeCompare(b)),
+        // Fork (F110): a socket opened through one model's proxy is not reused for another's.
+        owner.networkRouteIdentity?.() ?? null,
       ]),
     ),
   };

@@ -2,6 +2,7 @@
 // target. Entries are created on first use; when the rules change (hot env reload) the entries of
 // URLs no longer named by any rule are closed on the next lookup. Proxy URLs can hold credentials:
 // this module never logs them.
+import { MODEL_PROXY_ENV, listModelProxyUrls } from "./model-proxy.js";
 import { PROXY_ROUTES_ENV, listProxyRouteUrls } from "./proxy-routes.js";
 
 type ClosableDispatcher = { close: () => Promise<void> | void };
@@ -22,12 +23,12 @@ function closeQuietly(dispatcher: ClosableDispatcher): void {
 
 /** Closes cached dispatchers and agents whose URL no current rule names. */
 export function syncProxyRouteDispatchers(env: NodeJS.ProcessEnv = process.env): void {
-  const raw = env[PROXY_ROUTES_ENV]?.trim() ?? "";
+  const raw = `${env[PROXY_ROUTES_ENV]?.trim() ?? ""}\0${env[MODEL_PROXY_ENV]?.trim() ?? ""}`;
   if (raw === syncedRoutesRaw) {
     return;
   }
   syncedRoutesRaw = raw;
-  const active = listProxyRouteUrls(env);
+  const active = new Set([...listProxyRouteUrls(env), ...listModelProxyUrls(env)]);
   for (const [url, dispatcher] of undiciDispatchers) {
     if (!active.has(url)) {
       undiciDispatchers.delete(url);

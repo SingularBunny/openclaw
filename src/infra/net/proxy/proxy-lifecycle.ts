@@ -19,6 +19,7 @@ import {
   stopActiveManagedProxyRegistration,
   type ActiveManagedProxyRegistration,
 } from "./active-proxy-state.js";
+import { getModelProxyDecision } from "./model-proxy-context.js";
 import { resetProxyRouteDispatchers } from "./proxy-route-dispatchers.js";
 import {
   captureNodeHttpMethods,
@@ -57,6 +58,11 @@ function isManagedProxyRouteBypass(url: string): boolean {
   const parsed = URL.parse(url);
   if (!parsed || isLoopbackRouteHost(parsed.hostname)) {
     return false;
+  }
+  // Fork (F110): the running model request's own proxy beats the host rules.
+  const modelDecision = getModelProxyDecision();
+  if (modelDecision) {
+    return modelDecision.kind === "direct";
   }
   const resolution = resolveManagedProxyRoutes({
     managedProxyUrl: getActiveManagedProxyUrl()?.href ?? process.env["HTTP_PROXY"],

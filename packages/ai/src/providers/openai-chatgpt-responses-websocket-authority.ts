@@ -8,6 +8,8 @@ export interface CodexWebSocketAuthority {
   url: string;
   headers: Headers;
   normalizedHeaders: ReadonlyArray<readonly [string, string]>;
+  /** Fork (F110): hash of the request's own proxy route. */
+  networkRoute?: string;
 }
 
 export function resolveCodexWebSocketAuthority(params: {
@@ -25,6 +27,7 @@ export function resolveCodexWebSocketAuthority(params: {
     url: resolveCodexWebSocketUrl(params.baseUrl),
     headers,
     normalizedHeaders: Array.from(headers.entries()).filter(([name]) => name !== "traceparent"),
+    networkRoute: params.transportHost.networkRouteIdentity?.(),
   };
 }
 
@@ -46,6 +49,7 @@ export function matchesCodexWebSocketAuthority(
   return (
     cached.transportHost === requested.transportHost &&
     cached.url === requested.url &&
+    cached.networkRoute === requested.networkRoute &&
     cached.normalizedHeaders.length === requested.normalizedHeaders.length &&
     cached.normalizedHeaders.every(
       ([name, value], index) =>

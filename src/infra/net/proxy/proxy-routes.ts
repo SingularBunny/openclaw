@@ -14,6 +14,7 @@
 import { isLoopbackIpAddress } from "@openclaw/net-policy/ip";
 import { isHttpUrl } from "@openclaw/net-policy/url-protocol";
 import { registerForkFeature } from "../../fork-features.js";
+import { getModelProxyDecision } from "./model-proxy-context.js";
 
 export const PROXY_ROUTES_ENV = "OPENCLAW_PROXY_ROUTES";
 
@@ -141,7 +142,7 @@ export function matchProxyRoute(
   return best?.target ?? routes.fallback;
 }
 
-function sameProxyUrl(left: string, right: string | undefined): boolean {
+export function sameProxyUrl(left: string, right: string | undefined): boolean {
   if (!right) {
     return false;
   }
@@ -249,6 +250,11 @@ export function resolveManagedProxyRouteForUrl(
   if (isLoopbackRouteHost(url.hostname)) {
     return undefined;
   }
+  // Fork (F110): the running model request's own proxy beats the host rules.
+  const modelDecision = getModelProxyDecision();
+  if (modelDecision) {
+    return modelDecision;
+  }
   const resolution = resolveManagedProxyRoutes({ env, managedProxyUrl });
   return resolution.kind === "rules" ? resolution.decide(url.hostname) : undefined;
 }
@@ -291,6 +297,13 @@ export type CliBackendProxyDecision =
   | { kind: "inherit" }
   | { kind: "direct" }
   | { kind: "url"; url: string };
+
+/**
+ * Fork (F110): set on a CLI child env whose proxy comes from an OPENCLAW_MODEL_PROXY rule. A backend
+ * whose own settings override its env (Claude Code) must make the child's proxy env win, and must
+ * not pass this variable on.
+ */
+export const CLI_MODEL_PROXY_MARKER_ENV = "OPENCLAW_CLI_MODEL_PROXY";
 
 /** Parses `OPENCLAW_CLI_BACKEND_PROXY` (`<backend id>=<proxy|direct|url>;...`). */
 export function parseCliBackendProxy(

@@ -157,6 +157,29 @@ passes. Read on each CLI run.
 openclaw config set env.vars.OPENCLAW_CLI_BACKEND_PROXY '"claude-cli=proxy;google-gemini-cli=http://10.0.0.5:8080"' --strict-json
 ```
 
+#### Proxy per model
+
+`OPENCLAW_MODEL_PROXY` = `<provider>/<model id>=<proxy|direct|URL>;...` gives one model its own proxy,
+also when two models share a provider and host. Refs match exactly and case-insensitively; `<provider>/*`
+is the provider's default. An exact model beats its provider default, and both beat
+`OPENCLAW_CLI_BACKEND_PROXY`, `OPENCLAW_PROXY_ROUTES` and `models.providers.*.request.proxy`. Rules apply
+only while the managed proxy is on, never to loopback hosts, and are read for every model request and CLI
+run. A rule whose target is broken or that repeats a model sends that model through the managed proxy; a
+rule without a readable ref is ignored. Both warn without the value. Write `;` inside a URL as `%3B`.
+
+```bash
+openclaw config set env.vars.OPENCLAW_MODEL_PROXY '"openrouter/vendor/big=http://user:password@10.0.0.5:8080;anthropic/claude-haiku-5-5=direct;openrouter/*=proxy"' --strict-json
+```
+
+- Provider HTTP and WebSocket model calls follow the rule, including streams and a fallback to another
+  model. A cached provider socket is kept per route.
+- A CLI backend run follows the rule of the model it runs, by its provider ref (`anthropic/...`) or
+  runtime ref (`claude-cli/...`). A warm Claude process restarts when its proxy changes. Claude Code gets
+  the proxy through a private `--settings` file, which beats the `env` block of `~/.claude/settings.json`.
+- Not covered: ACP agents (one process serves every model of the agent, so use the agent's own proxy),
+  runs on paired nodes and remote workers, speech, embeddings, image and video generation and other calls
+  outside the model transport, and provider SDKs that build their own proxy agent.
+
 Proxy URLs can hold credentials; keep them in config or the state-dir `.env` and do not paste them
 into logs or issues.
 

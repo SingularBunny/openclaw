@@ -1,6 +1,11 @@
 import { sanitizeHostExecEnv } from "../../infra/host-env-security.js";
 import {
+  resolveModelProxyDecision,
+  type ModelProxyRef,
+} from "../../infra/net/proxy/model-proxy.js";
+import {
   applyCliBackendProxyEnv,
+  CLI_MODEL_PROXY_MARKER_ENV,
   resolveCliBackendProxy,
 } from "../../infra/net/proxy/proxy-routes.js";
 import {
@@ -62,6 +67,8 @@ export function resolveCliChildEnv(
     nativeAuthOnly?: true;
     /** Fork: local child of this CLI backend gets its proxy route (proxy-routes.ts). */
     proxyBackendId?: string;
+    /** Fork (F110): the names of the run's model, for its OPENCLAW_MODEL_PROXY rule. */
+    proxyModelRefs?: readonly ModelProxyRef[];
   } = {},
   overrides?: Record<string, string>,
 ): {
@@ -89,7 +96,13 @@ export function resolveCliChildEnv(
   }
   // Fork: per-backend child proxy env (OPENCLAW_CLI_BACKEND_PROXY, else the
   // OPENCLAW_PROXY_ROUTES rule for the backend's API host); backend.env still wins.
-  if (params.proxyBackendId) {
+  // Fork (F110): the model's own rule beats both. `proxy` is the Gateway's managed proxy env.
+  delete env[CLI_MODEL_PROXY_MARKER_ENV];
+  const modelProxy = resolveModelProxyDecision(params.proxyModelRefs ?? []);
+  if (modelProxy) {
+    applyCliBackendProxyEnv(env, modelProxy.kind === "proxy" ? { kind: "inherit" } : modelProxy);
+    env[CLI_MODEL_PROXY_MARKER_ENV] = "1";
+  } else if (params.proxyBackendId) {
     applyCliBackendProxyEnv(env, resolveCliBackendProxy(params.proxyBackendId));
   }
   if (Object.keys(backendEnv).length > 0) {
@@ -109,4 +122,33 @@ export function resolveCliChildEnv(
   // Claude's native login must never enter the separate host-managed usage tier.
   delete env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST;
   return { env, selectedClaudeClearEnv };
+}
+
+/**
+ * Fork (F110): the names the model of this very run goes by (a fallback run names the fallback
+ * model). The selected provider ref comes first
+ * (`anthropic/claude-opus-5-5`), then the runtime id (`claude-cli/…`); each with the selected id and
+ * the CLI's own id, without a context-window suffix (`[1m]`).
+ */
+export function cliModelProxyRefs(
+  context: Pick<PreparedCliRunContext, "modelId" | "normalizedModel"> & {
+    params: Pick<PreparedCliRunContext["params"], "provider" | "modelProvider">;
+    backendResolved: Pick<PreparedCliRunContext["backendResolved"], "id">;
+  },
+): ModelProxyRef[] {
+  const { params } = context;
+  const providers = [
+    params.modelProvider,
+    params.provider,
+    context.backendResolved.id,
+    // The Claude CLI runtime serves the Anthropic provider's models.
+    context.backendResolved.id === "claude-cli" ? "anthropic" : undefined,
+  ].filter((id): id is string => Boolean(id));
+  const models = [context.modelId, context.normalizedModel]
+    .filter((id): id is string => Boolean(id))
+    .flatMap((id) => [id, id.replace(/\[[^\]]*\]$/, "")])
+    .filter(Boolean);
+  return [...new Set(providers)].flatMap((provider) =>
+    [...new Set(models)].map((modelId) => ({ provider, modelId })),
+  );
 }

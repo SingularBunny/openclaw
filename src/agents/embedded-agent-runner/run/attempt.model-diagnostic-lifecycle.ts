@@ -42,6 +42,8 @@ import {
   emitDiagnosticsTimelineEvent,
   modelUsageTimelineAttributes,
 } from "../../../infra/diagnostics-timeline.js";
+import { withModelProxyDecision } from "../../../infra/net/proxy/model-proxy-context.js";
+import { resolveModelProxyDecision } from "../../../infra/net/proxy/model-proxy.js";
 import { withModelTransportContext } from "../../../llm/model-transport-context.js";
 import type { ModelRequestHeaders } from "../../../llm/types.js";
 import { createModelCallStreamProgressReporter } from "../../../logging/diagnostic-model-stream-progress.js";
@@ -509,7 +511,14 @@ export function createModelLifecycle(params: {
     observer,
     propagatedOptions,
     runInTransportContext<T>(run: () => T): T {
-      return withModelTransportContext(transportContext, run);
+      // Fork (F110): OPENCLAW_MODEL_PROXY for provider SDKs that do not use the guarded model fetch.
+      return withModelProxyDecision(
+        resolveModelProxyDecision({
+          provider: params.ctx.provider ?? "",
+          modelId: params.ctx.model ?? "",
+        }),
+        () => withModelTransportContext(transportContext, run),
+      );
     },
     startedAt,
     observeChunk(chunk: unknown) {

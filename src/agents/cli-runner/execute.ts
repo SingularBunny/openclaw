@@ -39,7 +39,7 @@ import { NODE_CLAUDE_FORWARD_ENV_KEYS, resolveNodeClaudeAuthEnv } from "./execut
 import { stripGatewayLocalClaudeArgs } from "./execute-node-claude.js";
 import { executeCliProcess } from "./execute-process.js";
 import { createCliToolTracking } from "./execute-tool-tracking.js";
-import { resolveCliChildEnv } from "./execution-env.js";
+import { cliModelProxyRefs, resolveCliChildEnv } from "./execution-env.js";
 import { createCliRunCurrentAssertion } from "./execution-target.js";
 import { readCliStreamRefusalOutput, recordCliStreamRefusalToolEffects } from "./exit-error.js";
 import {
@@ -325,7 +325,13 @@ export async function executePreparedCliRun(
       const preparedBackendEnv = context.preparedBackend.env ?? {};
       const { env, selectedClaudeClearEnv } = resolveCliChildEnv(
         context.preparedBackend,
-        nodePlacement ? params : { ...params, proxyBackendId: context.backendResolved.id },
+        nodePlacement
+          ? params
+          : {
+              ...params,
+              proxyBackendId: context.backendResolved.id,
+              proxyModelRefs: cliModelProxyRefs(context),
+            },
         {
           ...mcpCaptureAttempt.env,
           ...localProcessEnv,

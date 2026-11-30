@@ -6,6 +6,7 @@ import {
   type ClaudeCliProcessContext,
   type ClaudeCliSecretInput,
 } from "./cli-process.js";
+import { prepareClaudeCliModelProxy } from "./cli-proxy-settings-fork.js";
 
 // Match the host's per-record JSONL budget, including large image/tool records.
 const MAX_LINE_CHARS = 8 * 1024 * 1024;
@@ -35,17 +36,21 @@ export async function createClaudeCliTransport(params: {
 }): Promise<ClaudeCliTransport> {
   const owner = createClaudeCliProcessOwner(params.currentContext, params.secretInput);
   let child: Awaited<ReturnType<typeof owner.spawn>>;
+  // Fork (F110): the model's proxy rule, over Claude Code's own settings.
+  let modelProxy: ReturnType<typeof prepareClaudeCliModelProxy> | undefined;
   try {
     const env = { ...params.context.env };
     delete env.NODE_OPTIONS;
     delete env.DEBUG;
+    modelProxy = prepareClaudeCliModelProxy(params.args, env);
     child = await owner.spawn({
       ...params.context,
-      args: params.args,
-      env,
+      args: modelProxy.args,
+      env: modelProxy.env,
       signal: params.context.abortSignal,
     });
   } catch (error) {
+    modelProxy?.dispose();
     owner[Symbol.dispose]();
     throw error;
   }
@@ -165,6 +170,7 @@ export async function createClaudeCliTransport(params: {
       return;
     }
     hasExited = true;
+    modelProxy?.dispose();
     clearTimeout(terminateTimer);
     clearTimeout(killTimer);
     // Descendants can hold pipes and process-owned resources after the root exits.

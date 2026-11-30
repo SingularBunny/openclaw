@@ -134,6 +134,8 @@ type AnthropicInlineContentNormalizer = (
 export interface AiTransportHost {
   /** Creates background resources outside the embedding application's request contexts. */
   runInDetachedAsyncContext<T>(run: () => T): T;
+  /** Fork (F110): hash of the running request's own network route; cached sockets are per route. */
+  networkRouteIdentity?: () => string | undefined;
   /** Retains accepted lifecycle work after its caller observes cancellation. */
   observePendingProviderWork?: (pending: Promise<unknown>) => void;
   /**
