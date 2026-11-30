@@ -12,7 +12,12 @@ import {
   runDetachedKeepingModelProxy,
   withModelProxyDecision,
 } from "./model-proxy-context.js";
-import { parseModelProxy, resolveModelProxyDecision } from "./model-proxy.js";
+import {
+  hasModelProxyProvider,
+  parseModelProxy,
+  resolveModelProxyDecision,
+  runWithModelProxy,
+} from "./model-proxy.js";
 import { resolveManagedProxyRouteForUrl } from "./proxy-routes.js";
 
 const MANAGED = "http://127.0.0.1:7000";
@@ -118,5 +123,26 @@ describe("OPENCLAW_MODEL_PROXY", () => {
       modelProxyIdentity({ kind: "url", url: "http://h:1" }),
     );
     expect(modelProxyIdentity(undefined)).toBeUndefined();
+  });
+
+  it("scopes a media call to its own model and takes ACP agents as providers", async () => {
+    vi.stubEnv("OPENCLAW_PROXY_ACTIVE", "1");
+    vi.stubEnv("OPENCLAW_MODEL_PROXY", "img/a=http://h:1;img/*=direct;acp:junie/x/y:z=http://h:2");
+    const seen = async () => {
+      await Promise.resolve();
+      return getModelProxyDecision();
+    };
+    const run = (provider: string, modelId?: string) =>
+      runWithModelProxy({ provider, modelId }, seen);
+    expect(await run("img", "a")).toEqual({ kind: "url", url: "http://h:1" });
+    expect(await run("img")).toEqual({ kind: "direct" });
+    expect(await run("acp:junie", "X/Y:Z")).toEqual({ kind: "url", url: "http://h:2" });
+    // Another model's decision around the call does not reach it.
+    expect(
+      await withModelProxyDecision({ kind: "direct" }, () => run("speech", "s")),
+    ).toBeUndefined();
+    expect(hasModelProxyProvider("ACP:Junie")).toBe(true);
+    expect(hasModelProxyProvider("acp:jun")).toBe(false);
+    vi.unstubAllEnvs();
   });
 });

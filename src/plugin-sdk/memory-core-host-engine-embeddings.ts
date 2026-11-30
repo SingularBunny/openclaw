@@ -59,6 +59,8 @@ export type {
   RemoteEmbeddingClient,
   RemoteEmbeddingRequestAuth,
 } from "../../packages/memory-host-sdk/src/engine-embeddings.js";
+/** Fork (F110): embedding calls under their model's proxy profile. */
+export { withEmbeddingModelProxy } from "../plugins/embedding-provider-proxy-fork.js";
 export { getMemoryEmbeddingProvider } from "../plugins/memory-embedding-provider-runtime.js";
 /** @deprecated Retained for plugins built against OpenClaw 2026.10.4 and earlier; tracked by `plugin-sdk-private-runtime-shipped-exports`. */
 export { listMemoryEmbeddingProviders } from "../plugins/memory-embedding-provider-runtime.js";

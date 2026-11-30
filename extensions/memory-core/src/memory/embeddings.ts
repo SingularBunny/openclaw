@@ -1,5 +1,6 @@
 import {
   getMemoryEmbeddingProvider,
+  withEmbeddingModelProxy,
   type MemoryEmbeddingProvider,
   type MemoryEmbeddingProviderAdapter,
   type MemoryEmbeddingProviderCreateOptions,
@@ -126,7 +127,7 @@ async function createWithAdapter(
   options: CreateEmbeddingProviderOptions,
 ): Promise<EmbeddingProviderResult> {
   const createOptions = resolveAdapterCreateOptions(adapter, options);
-  const create = () => adapter.create(createOptions);
+  const create = () => withEmbeddingModelProxy(adapter).create(createOptions);
   const result = await (options.createProvider
     ? options.createProvider(adapter, create)
     : create());

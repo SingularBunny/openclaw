@@ -7,7 +7,7 @@
 // URLs are secrets: nothing here logs a rule's value.
 import { logWarn } from "../../../logger.js";
 import { registerForkFeature } from "../../fork-features.js";
-import type { ModelProxyDecision } from "./model-proxy-context.js";
+import { withModelProxyDecision, type ModelProxyDecision } from "./model-proxy-context.js";
 import { parseProxyRouteTarget, sameProxyUrl, type ProxyRouteTarget } from "./proxy-routes.js";
 
 export const MODEL_PROXY_ENV = "OPENCLAW_MODEL_PROXY";
@@ -128,4 +128,25 @@ export function listModelProxyUrls(env: NodeJS.ProcessEnv = process.env): Readon
     }
   }
   return urls;
+}
+
+/** Whether any rule names a model of this provider (`<provider>/…`). */
+export function hasModelProxyProvider(
+  provider: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const prefix = `${provider.trim().toLowerCase()}/`;
+  return [...(readModelProxy(env)?.rules.keys() ?? [])].some((ref) => ref.startsWith(prefix));
+}
+
+/** Runs a provider call under its model's rule: image, video, music, speech, embeddings. */
+export function runWithModelProxy<T>(
+  ref: { provider: string; modelId: string | undefined },
+  run: () => T,
+): T {
+  // An unnamed model can only match its provider's default rule.
+  return withModelProxyDecision(
+    resolveModelProxyDecision({ provider: ref.provider, modelId: ref.modelId?.trim() || "*" }),
+    run,
+  );
 }

@@ -3,6 +3,7 @@ import { selectLiveRuntimeConfig } from "../config/runtime-snapshot.js";
 import type { OpenClawConfig, ResolvedTtsPersona, TtsProvider } from "../config/types.js";
 import { logVerbose } from "../globals.js";
 import { formatErrorMessage } from "../infra/errors.js";
+import { runWithModelProxy } from "../infra/net/proxy/model-proxy.js";
 import { redactSensitiveText } from "../logging/redact.js";
 import {
   acquirePluginCapabilityProviders,
@@ -406,14 +407,21 @@ export async function executeTtsProviderAttempts<TSynthesis, TResult>(params: {
           ? { ...request.providerOverrides, ...overrides.providerOverrides }
           : request.providerOverrides,
       };
-      const synthesis = await operation.synthesize({
-        text: prepared.text,
-        cfg,
-        providerConfig: prepared.providerConfig,
-        target: params.target,
-        providerOverrides: prepared.providerOverrides,
-        timeoutMs,
-      });
+      // Fork (F110): the speech model's own proxy profile.
+      const speechModelRef = {
+        provider: resolvedProvider.provider.id,
+        modelId: resolveTtsResultDetail(prepared, ["modelId", "model"]),
+      };
+      const synthesis = await runWithModelProxy(speechModelRef, () =>
+        operation.synthesize({
+          text: prepared.text,
+          cfg,
+          providerConfig: prepared.providerConfig,
+          target: params.target,
+          providerOverrides: prepared.providerOverrides,
+          timeoutMs,
+        }),
+      );
       try {
         const latencyMs = Date.now() - providerStart;
         attempts.push({

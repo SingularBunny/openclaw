@@ -13,6 +13,7 @@ import { getRuntimeConfig } from "../config/io.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { formatErrorMessage } from "../infra/errors.js";
 import { logWarn } from "../logger.js";
+import { withEmbeddingModelProxy } from "../plugins/embedding-provider-proxy-fork.js";
 import { getMemoryEmbeddingProvider } from "../plugins/memory-embedding-provider-runtime.js";
 import {
   acquireEmbeddingProviderLease,
@@ -259,7 +260,8 @@ export async function handleOpenAiEmbeddingsHttpRequest(
           fallback: "none",
           acquireLocalService,
         };
-        const { provider: createdProvider } = await adapter.create(createOptions);
+        const { provider: createdProvider } =
+          await withEmbeddingModelProxy(adapter).create(createOptions);
         if (!createdProvider) {
           throw new Error(`Memory embedding provider ${providerId} is unavailable.`);
         }

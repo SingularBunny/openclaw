@@ -1,11 +1,12 @@
-// Public file-oriented media-understanding runtime for image, audio, video, and
-// structured extraction calls outside normal channel message handling.
 import path from "node:path";
 import { kindFromMime, mimeTypeFromFilePath } from "@openclaw/media-core/mime";
 import { hasHttpUrlPrefix } from "@openclaw/net-policy/url-protocol";
 import { resolveAgentDir, resolveDefaultAgentDir } from "../agents/agent-scope.js";
 import type { OpenClawConfig } from "../config/types.js";
 import { withGuardedFetchRequestAuthority } from "../infra/net/fetch-request-authority.js";
+// Public file-oriented media-understanding runtime for image, audio, video, and
+// structured extraction calls outside normal channel message handling.
+import { runWithModelProxy } from "../infra/net/proxy/model-proxy.js";
 import { withCommandProcessScope } from "../process/exec-spawn.js";
 import { MEDIA_CAPABILITY_DEFAULTS } from "./defaults.constants.js";
 import {
@@ -290,21 +291,23 @@ export async function describePreparedImageWithModel(
     workspaceDir: params.workspaceDir,
   });
   assertMediaExecutionCurrent(execution);
-  return await describeImage({
-    buffer: image.buffer,
-    fileName: image.fileName ?? params.image.fileName,
-    mime: image.mime,
-    provider: params.provider,
-    model: params.model,
-    prompt: params.prompt,
-    maxTokens: params.maxTokens,
-    timeoutMs,
-    ...(execution ? { signal: execution.signal } : {}),
-    cfg: params.cfg,
-    ...(params.agentId ? { agentId: params.agentId } : {}),
-    agentDir,
-    ...(params.workspaceDir ? { workspaceDir: params.workspaceDir } : {}),
-  });
+  return await runWithModelProxy({ provider: params.provider, modelId: params.model }, () =>
+    describeImage({
+      buffer: image.buffer,
+      fileName: image.fileName ?? params.image.fileName,
+      mime: image.mime,
+      provider: params.provider,
+      model: params.model,
+      prompt: params.prompt,
+      maxTokens: params.maxTokens,
+      timeoutMs,
+      ...(execution ? { signal: execution.signal } : {}),
+      cfg: params.cfg,
+      ...(params.agentId ? { agentId: params.agentId } : {}),
+      agentDir,
+      ...(params.workspaceDir ? { workspaceDir: params.workspaceDir } : {}),
+    }),
+  );
 }
 
 /** Describes one image with an explicit provider/model, bypassing configured media model selection. */
@@ -325,24 +328,27 @@ export async function extractStructuredWithModel(params: ExtractStructuredWithMo
     params.provider,
     buildMediaUnderstandingRegistry(undefined, params.cfg),
   );
-  if (!provider?.extractStructured) {
+  const extractStructured = provider?.extractStructured?.bind(provider);
+  if (!extractStructured) {
     throw new Error(`Provider does not support structured extraction: ${params.provider}`);
   }
-  return await provider.extractStructured({
-    input: params.input,
-    instructions: params.instructions,
-    schemaName: params.schemaName,
-    jsonSchema: params.jsonSchema,
-    jsonMode: params.jsonMode,
-    provider: params.provider,
-    model: params.model,
-    profile: params.profile,
-    preferredProfile: params.preferredProfile,
-    authStore: params.authStore,
-    timeoutMs,
-    cfg: params.cfg,
-    agentDir: params.agentDir ?? "",
-  });
+  return await runWithModelProxy({ provider: params.provider, modelId: params.model }, () =>
+    extractStructured({
+      input: params.input,
+      instructions: params.instructions,
+      schemaName: params.schemaName,
+      jsonSchema: params.jsonSchema,
+      jsonMode: params.jsonMode,
+      provider: params.provider,
+      model: params.model,
+      profile: params.profile,
+      preferredProfile: params.preferredProfile,
+      authStore: params.authStore,
+      timeoutMs,
+      cfg: params.cfg,
+      agentDir: params.agentDir ?? "",
+    }),
+  );
 }
 
 export async function describeVideoFile(

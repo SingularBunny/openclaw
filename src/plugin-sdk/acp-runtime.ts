@@ -9,6 +9,8 @@ import type { AcpSessionStoreEntry } from "../acp/runtime/session-meta-store.js"
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 
 export { getAcpSessionManager };
+/** Fork (F110): the per-model proxy relay of an ACP session's agent process. */
+export { hasAcpModelProxyRules, startAcpProxyRelay } from "../infra/net/proxy/acp-proxy-relay.js";
 export { AcpRuntimeError, isAcpRuntimeError } from "../acp/runtime/errors.js";
 export {
   IncognitoSessionEndedError,

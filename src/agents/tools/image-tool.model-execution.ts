@@ -2,6 +2,7 @@ import { findCapabilityProviderById } from "../../../packages/media-generation-c
 import { normalizeMediaProviderId } from "../../../packages/media-understanding-common/src/provider-id.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import type { MediaUnderstandingModelConfig } from "../../config/types.tools.js";
+import { runWithModelProxy } from "../../infra/net/proxy/model-proxy.js";
 import { MEDIA_CAPABILITY_DEFAULTS } from "../../media-understanding/defaults.constants.js";
 import { matchesImageEntryCapability } from "../../media-understanding/entry-capabilities.js";
 import {
@@ -255,14 +256,16 @@ export async function runImagePrompt(params: {
           const describeImages = imageProvider?.describeImages ?? describeImagesWithModel;
           // A run cancelled mid-dispatch must not buy another provider call.
           assertCurrent();
-          const described = await describeImages({
-            images: params.images.map((image, index) => ({
-              buffer: image.buffer,
-              fileName: `image-${index + 1}`,
-              mime: image.mimeType,
-            })),
-            ...request,
-          });
+          const described = await runWithModelProxy({ provider, modelId }, () =>
+            describeImages({
+              images: params.images.map((image, index) => ({
+                buffer: image.buffer,
+                fileName: `image-${index + 1}`,
+                mime: image.mimeType,
+              })),
+              ...request,
+            }),
+          );
           assertCurrent();
           return { text: described.text, provider, model: described.model ?? modelId };
         }
@@ -271,16 +274,18 @@ export async function runImagePrompt(params: {
         for (const [index, image] of params.images.entries()) {
           // A run cancelled mid-dispatch must not buy another provider call.
           assertCurrent();
-          const described = await describeImage({
-            buffer: image.buffer,
-            fileName: `image-${index + 1}`,
-            mime: image.mimeType,
-            ...request,
-            prompt:
-              params.images.length === 1
-                ? params.prompt
-                : `${params.prompt}\n\nDescribe image ${index + 1} of ${params.images.length}.`,
-          });
+          const described = await runWithModelProxy({ provider, modelId }, () =>
+            describeImage({
+              buffer: image.buffer,
+              fileName: `image-${index + 1}`,
+              mime: image.mimeType,
+              ...request,
+              prompt:
+                params.images.length === 1
+                  ? params.prompt
+                  : `${params.prompt}\n\nDescribe image ${index + 1} of ${params.images.length}.`,
+            }),
+          );
           assertCurrent();
           if (params.images.length === 1) {
             return { text: described.text, provider, model: described.model ?? modelId };

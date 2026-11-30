@@ -22,6 +22,9 @@ import { createLazyAcpRuntimeProxy, type CompleteAcpRuntime } from "./src/runtim
 const ACPX_BACKEND_ID = "acpx";
 type RealAcpxServiceModule = typeof import("./src/service.js");
 const loadServiceModule = createLazyRuntimeModule(() => import("./src/service.js"));
+const loadAdvertisedModelsModule = createLazyRuntimeModule(
+  () => import("./src/advertised-models-fork.js"),
+);
 const loadUsageSourceModule = createLazyRuntimeModule(() => import("./src/usage-source.js"));
 
 /** Cheap check before loading the probe: does any configured agent opt into usage? */
@@ -317,6 +320,22 @@ const plugin = {
     );
     // Fork: the bound ACP agent's models for the Control UI's model picker (`/acp model` by button).
     registerChatAcpModels(api);
+    // Fork (F110): the ACP models a per-model setting can name.
+    api.registerGatewayMethod(
+      "acpx.models.known",
+      async ({ respond }) => {
+        try {
+          const { listAdvertisedAcpModels } = await loadAdvertisedModelsModule();
+          respond(true, { agents: await listAdvertisedAcpModels() }, undefined);
+        } catch {
+          respond(false, undefined, {
+            code: "UNAVAILABLE",
+            message: "ACP session records are not readable",
+          });
+        }
+      },
+      { scope: "operator.read", profileAccess: "independent" },
+    );
     // Fork: per ACP session "allow all" permission requests (question button, composer toggle).
     acpxPermissionModes.bindStore(() =>
       api.runtime.state.openKeyedStoreV2<AcpxPermissionModeRecord>({

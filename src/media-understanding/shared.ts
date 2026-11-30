@@ -23,6 +23,7 @@ import { sleepWithAbort } from "../infra/backoff.js";
 import type { GuardedFetchMode, GuardedFetchResult } from "../infra/net/fetch-guard.js";
 import { fetchWithSsrFGuard, GUARDED_FETCH_MODE } from "../infra/net/fetch-guard.js";
 import { shouldUseEnvHttpProxyForUrl } from "../infra/net/proxy-env.js";
+import { getModelProxyDecision } from "../infra/net/proxy/model-proxy-context.js";
 import type { LookupFn, PinnedDispatcherPolicy, SsrFPolicy } from "../infra/net/ssrf.js";
 import type { ModelRequestHeaders } from "../llm/types.js";
 import { bufferToBlobPart } from "../plugin-sdk/blob-runtime.js";
@@ -415,7 +416,10 @@ export function resolveProviderHttpRequestConfigWithOriginTrust(params: {
     baseUrl: requestConfig.baseUrl,
     allowPrivateNetwork: requestConfig.allowPrivateNetwork,
     headers,
-    dispatcherPolicy: buildProviderRequestDispatcherPolicy(requestConfig),
+    // Fork (F110): a per-model proxy rule beats models.providers.*.request.proxy.
+    dispatcherPolicy: buildProviderRequestDispatcherPolicy(
+      getModelProxyDecision() ? { ...requestConfig, proxy: { configured: false } } : requestConfig,
+    ),
     trustConfiguredBaseUrlOrigin: requestConfig.trustConfiguredBaseUrlOrigin,
   };
 }

@@ -1,5 +1,7 @@
 import { resolveAgentModelTimeoutMsValue } from "../config/model-input.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+// Fork (F110): generation calls run under their model's proxy rule.
+import { runWithModelProxy } from "../infra/net/proxy/model-proxy.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { resolveMediaGeometryOverrides } from "../media-generation/geometry-normalization.js";
 import { createMediaProviderLookup } from "../media-generation/provider-registry.js";
@@ -378,7 +380,10 @@ async function runVideoGeneration(
         if (supportedDurations) {
           generationRequest[SUPPORTED_DURATIONS_HINT] = supportedDurations;
         }
-        const result: VideoGenerationResult = await provider.generateVideo(generationRequest);
+        const result: VideoGenerationResult = await runWithModelProxy(
+          { provider: candidate.provider, modelId: candidate.model },
+          () => activeProvider.generateVideo(generationRequest),
+        );
         if (!Array.isArray(result.videos) || result.videos.length === 0) {
           throw new Error("Video generation provider returned no videos.");
         }

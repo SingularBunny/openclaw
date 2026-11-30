@@ -1,5 +1,7 @@
 import { resolveAgentModelTimeoutMsValue } from "../config/model-input.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+// Fork (F110): generation calls run under their model's proxy rule.
+import { runWithModelProxy } from "../infra/net/proxy/model-proxy.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { resolveMediaGeometryOverrides } from "../media-generation/geometry-normalization.js";
 import { createMediaProviderLookup } from "../media-generation/provider-registry.js";
@@ -160,26 +162,30 @@ async function runImageGeneration(
           : undefined;
         // Providers receive only supported overrides. Ignored/normalized values
         // are returned to callers so user-facing replies can explain adjustments.
-        const result: ImageGenerationResult = await provider.generateImage({
-          provider: candidate.provider,
-          model: candidate.model,
-          prompt: params.prompt,
-          cfg: params.cfg,
-          agentDir: params.agentDir,
-          authStore: params.authStore,
-          signal: params.signal,
-          count: params.count,
-          size: sanitized.size,
-          aspectRatio: sanitized.aspectRatio,
-          resolution: sanitized.resolution,
-          quality,
-          outputFormat,
-          background,
-          inputImages: params.inputImages,
-          ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-          providerOptions: params.providerOptions,
-          ssrfPolicy: params.ssrfPolicy,
-        });
+        const result: ImageGenerationResult = await runWithModelProxy(
+          { provider: candidate.provider, modelId: candidate.model },
+          () =>
+            provider.generateImage({
+              provider: candidate.provider,
+              model: candidate.model,
+              prompt: params.prompt,
+              cfg: params.cfg,
+              agentDir: params.agentDir,
+              authStore: params.authStore,
+              signal: params.signal,
+              count: params.count,
+              size: sanitized.size,
+              aspectRatio: sanitized.aspectRatio,
+              resolution: sanitized.resolution,
+              quality,
+              outputFormat,
+              background,
+              inputImages: params.inputImages,
+              ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+              providerOptions: params.providerOptions,
+              ssrfPolicy: params.ssrfPolicy,
+            }),
+        );
         if (!Array.isArray(result.images) || result.images.length === 0) {
           throw new Error("Image generation provider returned no images.");
         }

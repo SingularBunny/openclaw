@@ -12,6 +12,7 @@ import type {
 import { normalizeLowercaseStringOrEmpty } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { raceWithTimeout } from "openclaw/plugin-sdk/time-runtime";
 import type { OpenClawPluginService, OpenClawPluginServiceContext } from "../runtime-api.js";
+import { setAdvertisedModelsSource } from "./advertised-models-fork.js";
 import { prepareAcpxCodexAuthConfig } from "./codex-auth-bridge.js";
 import { DEFAULT_ACPX_TIMEOUT_SECONDS } from "./config-schema.js";
 import { resolveAcpxPluginConfig, toAcpMcpServers } from "./config.js";
@@ -334,6 +335,11 @@ export function createAcpxRuntimeService(
         });
       });
       runtime = startedRuntime;
+      setAdvertisedModelsSource({
+        stateDir: pluginConfig.stateDir,
+        agents: [...new Set([...Object.keys(pluginConfig.agents), ...(getAllowedAgents() ?? [])])],
+        registry: createAgentRegistry({ overrides: pluginConfig.agents }),
+      });
 
       const shouldProbeRuntime = params.probeAtStartup !== false && shouldProbeRuntimeAtStartup();
       ctx.startupTrace?.detail?.("probe-policy", [
@@ -392,6 +398,7 @@ export function createAcpxRuntimeService(
       } else {
         await recoveryPromise?.catch(() => undefined);
       }
+      setAdvertisedModelsSource(undefined);
       runtime = null;
       recoverProcesses = undefined;
       recoveryPromise = undefined;

@@ -176,9 +176,33 @@ openclaw config set env.vars.OPENCLAW_MODEL_PROXY '"openrouter/vendor/big=http:/
 - A CLI backend run follows the rule of the model it runs, by its provider ref (`anthropic/...`) or
   runtime ref (`claude-cli/...`). A warm Claude process restarts when its proxy changes. Claude Code gets
   the proxy through a private `--settings` file, which beats the `env` block of `~/.claude/settings.json`.
-- Not covered: ACP agents (one process serves every model of the agent, so use the agent's own proxy),
-  runs on paired nodes and remote workers, speech, embeddings, image and video generation and other calls
-  outside the model transport, and provider SDKs that build their own proxy agent.
+- Image, video and music generation, text to speech, media understanding and the embeddings of memory search and
+  `/v1/embeddings` follow their own model's rule, above `models.providers.*.request.proxy`.
+- Not covered: realtime voice and realtime transcription, the `memory-lancedb` plugin's embeddings, SDKs that build
+  their own HTTP client, remote workers and paired-node runs.
+
+#### Proxy per ACP model
+
+An ACP agent (for example JetBrains Junie) is one process that serves every model of its session. Rules named
+`acp:<agent>/<model id>` or `acp:<agent>/*` give its models their own proxies:
+
+```bash
+openclaw config set env.vars.OPENCLAW_MODEL_PROXY '"acp:junie/gemini-3=http://user:password@10.0.0.5:8080;acp:junie/*=proxy"' --strict-json
+```
+
+A session of an agent with such rules starts with `HTTP(S)_PROXY` pointing at its own relay on `127.0.0.1`
+(a random port and password, known only to the agent process and its children). The relay picks the upstream of each
+new connection: the exact model, `acp:<agent>/*`, the proxy in the agent's own `env HTTPS_PROXY=...` command, the
+managed proxy. A broken rule uses the managed proxy. When the model or a rule changes between turns, connections of
+the old choice are closed. The relay's address and password are never written to the session record, which keeps the
+configured command, so conversations resume with and without rules.
+
+- Loopback destinations are direct. With `proxy.enabled=false` no relay is used and the agent's command runs as it is.
+- A chat whose agent process started before the agent had any rule uses them after a Gateway restart; a new chat at
+  once, and every later change on the next turn.
+- The agent must use proxy credentials from its environment. `env -i`, a wrapper script that sets its own proxy and
+  an agent on another machine (`ssh`) keep their own proxy.
+- `acpx.models.known` lists the models each agent last advertised.
 
 Proxy URLs can hold credentials; keep them in config or the state-dir `.env` and do not paste them
 into logs or issues.

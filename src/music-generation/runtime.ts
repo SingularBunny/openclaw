@@ -1,4 +1,6 @@
 import { resolveAgentModelTimeoutMsValue } from "../config/model-input.js";
+// Fork (F110): generation calls run under their model's proxy rule.
+import { runWithModelProxy } from "../infra/net/proxy/model-proxy.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { createMediaProviderLookup } from "../media-generation/provider-registry.js";
 import type {
@@ -129,20 +131,24 @@ async function runMusicGeneration(
           }
         }
         const appliedNormalization = normalization.durationSeconds ? normalization : undefined;
-        const result: MusicGenerationResult = await provider.generateMusic({
-          provider: candidate.provider,
-          model: candidate.model,
-          prompt: params.prompt,
-          cfg: params.cfg,
-          agentDir: params.agentDir,
-          authStore: params.authStore,
-          lyrics,
-          instrumental,
-          durationSeconds,
-          format,
-          inputImages: params.inputImages,
-          ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-        });
+        const result: MusicGenerationResult = await runWithModelProxy(
+          { provider: candidate.provider, modelId: candidate.model },
+          () =>
+            provider.generateMusic({
+              provider: candidate.provider,
+              model: candidate.model,
+              prompt: params.prompt,
+              cfg: params.cfg,
+              agentDir: params.agentDir,
+              authStore: params.authStore,
+              lyrics,
+              instrumental,
+              durationSeconds,
+              format,
+              inputImages: params.inputImages,
+              ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+            }),
+        );
         if (!Array.isArray(result.tracks) || result.tracks.length === 0) {
           throw new Error("Music generation provider returned no tracks.");
         }

@@ -21,6 +21,7 @@ import type {
 import { writeExternalFileWithinRoot } from "../infra/fs-safe.js";
 import { withGuardedFetchRequestAuthority } from "../infra/net/fetch-request-authority.js";
 import { resolveProxyFetchFromEnv } from "../infra/net/proxy-fetch.js";
+import { runWithModelProxy } from "../infra/net/proxy/model-proxy.js";
 import { resolvePreferredOpenClawTmpDir } from "../infra/tmp-openclaw-dir.js";
 import { logWarn } from "../logger.js";
 import { ImageOptimizationLimitError } from "../media/image-optimization-error.js";
@@ -331,7 +332,10 @@ export async function runProviderEntry(params: {
     const describeImage = provider?.describeImage ?? describeImageWithModel;
     const result = await withGuardedFetchRequestAuthority(
       params.execution ? () => assertMediaExecutionCurrent(params.execution) : undefined,
-      () => describeImage(imageInput),
+      () =>
+        runWithModelProxy({ provider: requestProviderId, modelId }, () =>
+          describeImage(imageInput),
+        ),
     );
     return ok({
       kind: "image.description",
@@ -405,14 +409,16 @@ export async function runProviderEntry(params: {
           assertMediaExecutionCurrent(params.execution);
         },
         () =>
-          provider.transcribeAudioWithContext!({
-            ...input,
-            cfg,
-            agentDir: params.agentDir,
-            workspaceDir: params.workspaceDir,
-            profile: entry.profile,
-            preferredProfile: entry.preferredProfile,
-          }),
+          runWithModelProxy({ provider: providerId, modelId: model }, () =>
+            provider.transcribeAudioWithContext!({
+              ...input,
+              cfg,
+              agentDir: params.agentDir,
+              workspaceDir: params.workspaceDir,
+              profile: entry.profile,
+              preferredProfile: entry.preferredProfile,
+            }),
+          ),
       );
       if (!attempt.ok) {
         return attempt;
@@ -437,7 +443,10 @@ export async function runProviderEntry(params: {
           executeProviderRequest(
             providerId,
             auth,
-            (requestAuth) => transcribeAudio({ ...input, ...requestAuth }),
+            (requestAuth) =>
+              runWithModelProxy({ provider: providerId, modelId: model }, () =>
+                transcribeAudio({ ...input, ...requestAuth }),
+              ),
             params.execution,
           ),
       );
@@ -495,20 +504,22 @@ export async function runProviderEntry(params: {
     providerId,
     auth,
     (requestAuth) =>
-      describeVideo({
-        buffer: media.buffer,
-        fileName: media.fileName,
-        mime: media.mime,
-        ...requestAuth,
-        baseUrl,
-        headers,
-        request,
-        model,
-        prompt,
-        timeoutMs,
-        fetchFn,
-        signal: params.execution?.signal,
-      }),
+      runWithModelProxy({ provider: providerId, modelId: model }, () =>
+        describeVideo({
+          buffer: media.buffer,
+          fileName: media.fileName,
+          mime: media.mime,
+          ...requestAuth,
+          baseUrl,
+          headers,
+          request,
+          model,
+          prompt,
+          timeoutMs,
+          fetchFn,
+          signal: params.execution?.signal,
+        }),
+      ),
     params.execution,
   );
   return ok({

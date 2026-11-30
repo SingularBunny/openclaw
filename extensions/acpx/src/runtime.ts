@@ -39,6 +39,7 @@ import {
   type AcpxAgentCommand,
 } from "./command-line.js";
 import type { AcpxPermissionMode } from "./config-schema.js";
+import { AcpxModelProxyRelays } from "./model-proxy-relay-fork.js";
 import {
   ensureSessionWithModelRef,
   withAcpxSessionOptions,
@@ -388,6 +389,8 @@ export class AcpxRuntime implements CompleteAcpRuntime {
   private readonly processLeaseStore: AcpxProcessLeaseStore | undefined;
   private readonly launchLeaseScope = new AsyncLocalStorage<AcpxLaunchLeaseContext | undefined>();
   private readonly cwd: string;
+  // Fork (F110): a loopback proxy relay per session of an agent with per-model proxy rules.
+  private readonly modelProxy: AcpxModelProxyRelays;
 
   constructor(options: OpenClawAcpxRuntimeOptions, testOptions?: Record<string, unknown>) {
     this.legacyBareSessionKeys = new Set(options.openclawLegacyBareSessionKeys);
@@ -400,12 +403,16 @@ export class AcpxRuntime implements CompleteAcpRuntime {
     this.managedToolsMcpBridgeEnabled =
       this.pluginToolsMcpBridgeEnabled || this.openclawToolsMcpBridgeEnabled;
     this.cwd = options.cwd;
-    this.sessionStore = createResetAwareSessionStore(options.sessionStore, {
-      gatewayInstanceId: this.gatewayInstanceId,
-      leaseStore: this.processLeaseStore,
-      launchScope: this.launchLeaseScope,
-      wrapperRoot: this.wrapperRoot,
-    });
+    this.modelProxy = new AcpxModelProxyRelays(options.openclawPermissionPrompts?.log);
+    this.sessionStore = createResetAwareSessionStore(
+      this.modelProxy.wrapStore(options.sessionStore),
+      {
+        gatewayInstanceId: this.gatewayInstanceId,
+        leaseStore: this.processLeaseStore,
+        launchScope: this.launchLeaseScope,
+        wrapperRoot: this.wrapperRoot,
+      },
+    );
     this.agentRegistry = options.agentRegistry;
     this.scopedAgentRegistry = {
       resolve: (agentName) => {
@@ -509,11 +516,19 @@ export class AcpxRuntime implements CompleteAcpRuntime {
               await this.recordProcessLaunch(launch);
             },
             onSpawned: async (process) => {
+              if (process.scope.kind === "runtime-session") {
+                this.modelProxy.processStarted(process.scope.sessionKey);
+              }
               await this.recordProcessLaunch(process);
               await options.processLifecycle?.onSpawned?.(process);
             },
             onSpawnFailed: options.processLifecycle?.onSpawnFailed,
-            onExit: options.processLifecycle?.onExit,
+            onExit: async (process) => {
+              if (process.scope.kind === "runtime-session") {
+                await this.modelProxy.processExited(process.scope.sessionKey);
+              }
+              await options.processLifecycle?.onExit?.(process);
+            },
           },
         },
         testOptions as BaseAcpxRuntimeTestOptions,
@@ -634,7 +649,17 @@ export class AcpxRuntime implements CompleteAcpRuntime {
     const generation = this.generationForHandle(handle);
     // Keep the runtime alive through lookup and execution, then check once at the effect.
     return await this.runInGeneration(handle, { generation }, async () => {
-      const snapshot = await this.loadOperationSnapshotForHandle(handle, generation);
+      let snapshot = await this.loadOperationSnapshotForHandle(handle, generation);
+      // Fork (F110): a turn on a restored session can come before any ensureSession.
+      const agent = readAgentFromHandle(handle);
+      if (agent && !this.modelProxy.isPrepared(generation.resource)) {
+        await this.modelProxy.prepare({
+          resource: generation.resource,
+          agent,
+          command: snapshot.command,
+        });
+        snapshot = await this.loadOperationSnapshotForHandle(handle, generation);
+      }
       this.generationRegistry.assertCurrentGeneration(generation);
       return await run(snapshot);
     });
@@ -901,6 +926,7 @@ export class AcpxRuntime implements CompleteAcpRuntime {
       this.generationRegistry.shutdown(),
       this.probe.shutdown(),
     ]);
+    await this.modelProxy.shutdown();
     if (sessions.status === "rejected") {
       throw sessions.reason;
     }
@@ -943,12 +969,21 @@ export class AcpxRuntime implements CompleteAcpRuntime {
     generation: AcpxGeneration,
   ): Promise<OpenClawRuntimeHandle> {
     assertSupportedRuntimeSessionMode(logicalInput.mode);
-    const command =
+    const configuredCommand =
       logicalInput.agentCommand ??
       resolveAgentCommand({
         agentName: logicalInput.agent,
         agentRegistry: this.agentRegistry,
       });
+    // Fork (F110): a session of an agent with per-model proxy rules starts through its relay.
+    const proxied = await this.modelProxy.prepare({
+      resource: resolveAcpxSessionResource(logicalInput),
+      agent: normalizeAgentName(logicalInput.agent) ?? logicalInput.agent,
+      command: configuredCommand,
+      model: logicalInput.model,
+    });
+    this.generationRegistry.assertCurrentGeneration(generation);
+    const command = proxied.command;
     const delegate = this.generationRegistry.resolveDelegate(
       generation,
       resolveBridgeSession(logicalInput)?.native === true,
@@ -958,7 +993,11 @@ export class AcpxRuntime implements CompleteAcpRuntime {
       agentId: logicalInput.agentId,
       bridgeSession: logicalInput.bridgeSession,
     };
-    const input = { ...logicalInput, sessionKey: resolveAcpxSessionResource(logicalInput) };
+    const input = {
+      ...logicalInput,
+      sessionKey: resolveAcpxSessionResource(logicalInput),
+      ...(proxied.env ? { sessionOptions: { env: proxied.env } } : {}),
+    };
     const isCodexAcp =
       normalizeAgentName(input.agent) === CODEX_ACP_AGENT_ID && isCodexAcpCommand(command);
     const dropInheritedCodexMax =
@@ -1092,6 +1131,7 @@ export class AcpxRuntime implements CompleteAcpRuntime {
               generation,
               snapshot.record?.acpxRecordId ?? input.handle.acpxRecordId ?? generation.resource,
             );
+            const endProxyTurn = this.modelProxy.beginTurn(generation.resource);
             try {
               const { onPermissionPrompt, ...turnInput } = toAcpxResourceInput(input);
               const onPermissionRequest =
@@ -1103,8 +1143,10 @@ export class AcpxRuntime implements CompleteAcpRuntime {
                 timeoutMs: 0,
               });
               void turn.result.then(release, release);
+              void turn.result.then(endProxyTurn, endProxyTurn);
               return { command, turn };
             } catch (error) {
+              endProxyTurn();
               release();
               throw error;
             }
@@ -1306,6 +1348,7 @@ export class AcpxRuntime implements CompleteAcpRuntime {
     await this.closeSession(input, "close");
     // Fork: "allow all" belongs to this session; a closed session's key is never reused.
     await acpxPermissionModes.clear(input.handle.sessionKey).catch(() => {});
+    await this.modelProxy.release(resolveAcpxSessionResource(input.handle));
   }
 
   private async closeSession(
