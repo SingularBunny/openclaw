@@ -1,4 +1,4 @@
-import { onSettled, Show } from "solid-js";
+import { For, onSettled, Show } from "solid-js";
 import type {
   ThemeBranding,
   ThemeMascot,
@@ -11,6 +11,7 @@ import { registerChatSessionEnglish } from "../../../i18n/locales/en-chat-sessio
 import type { ChatItem } from "../../../lib/chat/chat-types.ts";
 import { registerEnglishCatalog, t } from "../../../lib/reactive/i18n.ts";
 import { themeBrandingProjection } from "../../../lib/reactive/theme-branding.ts";
+import { formatRunProgress, type ChatRunProgress } from "../chat-run-progress-fork.ts";
 import type { ChatSubagentWait, HandoffSessionLinks } from "../chat-subagent-wait.ts";
 import type { CliBackgroundTasksStatus } from "../tool-stream-contract.ts";
 import { CliBackgroundTasks, type CliBackgroundTaskStop } from "./chat-cli-background-tasks.tsx";
@@ -32,6 +33,8 @@ type ChatWorkingIndicatorOptions = {
   waitingSubagents?: ChatSubagentWait;
   sessionLinks?: HandoffSessionLinks;
   runningSubagents?: number;
+  /** Fork (F114): what the turn does now; replaces the idle phrase. */
+  runProgress?: ChatRunProgress | null;
   /** Fork (F33, F47): Claude CLI background agents/tasks: counter line and per-task rows. */
   backgroundTasks?: CliBackgroundTasksStatus | null;
   /** Fork (F47): stops one background task; without it rows have no Stop button. */
@@ -74,6 +77,12 @@ function WorkingStatus(props: WorkingProps & { branding: ThemeBranding }) {
         : "claw"
       : props.branding.workingIndicator);
   const runningSubagents = () => props.options.runningSubagents ?? 0;
+  const progressParts = () =>
+    waitingApproval() || waitingSubagents()
+      ? []
+      : formatRunProgress(props.options.runProgress, {
+          agentsShownElsewhere: runningSubagents() > 0 || hasBackgroundTasks(props.options),
+        });
   const runningLabel = () =>
     runningSubagents() === 1
       ? t("chat.subagentsRunningOne")
@@ -180,6 +189,7 @@ function WorkingStatus(props: WorkingProps & { branding: ThemeBranding }) {
               props.options.outputTokens == null &&
               working() &&
               !props.options.bubbleMode &&
+              progressParts().length === 0 &&
               !hasBackgroundTasks(props.options)
             }
           >
@@ -190,6 +200,14 @@ function WorkingStatus(props: WorkingProps & { branding: ThemeBranding }) {
               prop:phrases={props.options.workingPhrases ?? props.branding.workingPhrases}
             />
           </Show>
+          <For each={progressParts()}>
+            {(part) => (
+              <>
+                <span aria-hidden="true">·</span>
+                <span class="chat-working-indicator__progress">{part}</span>
+              </>
+            )}
+          </For>
           <Show when={runningSubagents() > 0}>
             <span aria-hidden="true">·</span>
             <Show

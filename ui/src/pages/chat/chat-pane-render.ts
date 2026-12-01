@@ -51,6 +51,11 @@ import type { ChatProviderReviewOwner } from "./chat-provider-review-controller.
 import { createChatQuestionActions } from "./chat-question-actions.ts";
 import { dismissRealtimeTalkError } from "./chat-realtime.ts";
 import { previewChatRewindFiles } from "./chat-rewind-files.ts";
+import {
+  projectRunProgress,
+  retainRunProgress,
+  type ChatRunProgress,
+} from "./chat-run-progress-fork.ts";
 import { activeChatRunStartupStatus } from "./chat-run-startup.ts";
 import { chatSendPendingReason } from "./chat-send-support.ts";
 import { readChatModelCatalogState, refreshChatCommands } from "./chat-state-refresh.ts";
@@ -74,6 +79,8 @@ const emptyTranscriptItems: [] = [];
 export class ChatPaneRuntime extends ChatPaneLayoutRender {
   private readonly resourceProps = createChatPaneResourceProps();
   /** Fork (F47): stops one Claude CLI background task of the selected session. */
+  private runProgress: ChatRunProgress | null = null;
+
   private readonly stopCliBackgroundTask = (taskId: string) =>
     stopCliBackgroundTask(this.state, taskId);
 
@@ -401,6 +408,16 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
       environmentStartStatus:
         placement?.state === "provisioning" ? placement.startStatus : undefined,
       waitingApproval: state.waitingApprovalStatuses.size > 0,
+      runProgress: (this.runProgress = retainRunProgress(
+        this.runProgress,
+        runActive && !catalog
+          ? projectRunProgress(
+              state,
+              this.detailsProgressCardPresentation?.card,
+              state.chatStreamStartedAt,
+            )
+          : null,
+      )),
       backgroundTasks: state.cliBackgroundTasks,
       onStopBackgroundTask:
         canWriteProgressCard &&

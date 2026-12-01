@@ -320,6 +320,7 @@ export function projectChatTranscript(
     retryAt: props.retryAt,
     retryDetail: props.retryDetail,
     waitingApproval: props.waitingApproval,
+    runProgress: props.runProgress,
     backgroundTasks: props.backgroundTasks,
     onStopBackgroundTask: props.onStopBackgroundTask,
     waitingSubagents: subagents.wait
@@ -470,6 +471,7 @@ export function projectChatTranscript(
     props.retryAt,
     props.retryDetail,
     Boolean(props.waitingApproval),
+    props.runProgress,
     props.backgroundTasks,
     props.onStopBackgroundTask,
     props.questionPrompts,

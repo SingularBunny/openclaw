@@ -29,6 +29,7 @@ import { listen } from "../../../lib/reactive/listener.ts";
 // Pane-local search, context menus, selection actions, and presentation resets.
 import type { TurnRecapWatch } from "../chat-progress.ts";
 import type { ChatRewindChoice, ChatRewindFilesPreview } from "../chat-rewind-files.ts";
+import type { ChatRunProgress } from "../chat-run-progress-fork.ts";
 import type { SubagentRoster } from "../chat-spawned-subagent.ts";
 import { resetChatThreadState } from "../chat-thread.ts";
 import type { ChatTranscriptMetadata } from "../chat-transcript-metadata.ts";
@@ -156,6 +157,8 @@ export type ChatThreadProps = Omit<
     failureActionsRunId?: string;
     onDismissPendingInput?: (inputId: string) => void;
     waitingApproval?: boolean;
+    /** Fork (F114): current call, parallel calls, agents and plan step of the running turn. */
+    runProgress?: ChatRunProgress | null;
     /** Fork (F33, F47): Claude CLI background agents/tasks for the working indicator. */
     backgroundTasks?: CliBackgroundTasksStatus | null;
     /** Fork (F47): stops one Claude CLI background task. */

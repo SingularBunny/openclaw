@@ -1592,6 +1592,12 @@ const startupEnglish = {
     },
     subagentsRunning: "{count} subagents running",
     subagentsRunningOne: "1 subagent running",
+    runProgress: {
+      parallel: "{count} in parallel",
+      agents: "{count} agents",
+      agentOne: "1 agent",
+      plan: "Step {index} of {total}: {step}",
+    },
     backgroundTasks: {
       runningAgents: "{count} background agents running",
       runningAgentOne: "1 background agent running",

@@ -4,6 +4,7 @@ import type { QuestionPrompt } from "../../../app/question-prompt.ts";
 import type { ChatReplyTarget, ChatItem } from "../../../lib/chat/chat-types.ts";
 import "../../../components/tooltip.ts";
 import { ChatAvatar, type ChatAvatarProps } from "../chat-avatar-view.tsx";
+import type { ChatRunProgress } from "../chat-run-progress-fork.ts";
 import type { ChatSubagentWait } from "../chat-subagent-wait.ts";
 import type { CliBackgroundTasksStatus } from "../tool-stream-contract.ts";
 import type { CliBackgroundTaskStop } from "./chat-cli-background-tasks.tsx";
@@ -53,6 +54,7 @@ export type StreamGroupOptions = MessageRenderOptions & {
   waitingSubagents?: ChatSubagentWait;
   runningSubagents?: number;
   /** Fork (F33, F47): Claude CLI background agents/tasks line and rows. */
+  runProgress?: ChatRunProgress | null;
   backgroundTasks?: CliBackgroundTasksStatus | null;
   onStopBackgroundTask?: CliBackgroundTaskStop;
   onOpenSubagents?: () => void;
@@ -139,6 +141,7 @@ export function StreamPartView(props: {
                 part().waitingOn === "subagents" ? props.options.waitingSubagents : undefined,
               sessionLinks: props.options.handoffSessionLinks,
               runningSubagents: props.options.runningSubagents,
+              runProgress: props.options.runProgress,
               backgroundTasks: props.options.backgroundTasks,
               onStopBackgroundTask: props.options.onStopBackgroundTask,
               onOpenSubagents: props.options.onOpenSubagents,

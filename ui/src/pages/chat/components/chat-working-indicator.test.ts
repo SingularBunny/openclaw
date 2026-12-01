@@ -88,3 +88,16 @@ it("retains an open activity disclosure and its animation when usage updates", (
   expect(find("summary .chat-bubble-dots")).toBe(glyph);
   expect(container.textContent).toContain("27 output tokens");
 });
+
+it("names the current step, parallel calls and agents instead of the idle phrase", () => {
+  const view = indicator("progress", {
+    runProgress: { step: "run tests", parallel: 3, agents: 2 },
+  });
+  expect(view.container.textContent).toContain("run tests·3 in parallel·2 agents");
+  expect(view.find("openclaw-working-phrase")).toBeNull();
+  view.draw({ runProgress: { step: "read notes", parallel: 1, agents: 0 }, runningSubagents: 2 });
+  expect(view.container.textContent).toContain("read notes");
+  expect(view.container.textContent).not.toContain("in parallel");
+  view.draw({ runProgress: { step: "x", parallel: 1, agents: 0 }, waitingApproval: true });
+  expect(view.find(".chat-working-indicator__progress")).toBeNull();
+});
