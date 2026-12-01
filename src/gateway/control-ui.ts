@@ -156,7 +156,9 @@ export async function handleControlUiAssistantMediaRequest(
   const isMetaRequest = url.searchParams.get("meta") === "1";
   const explicitAllow =
     req.method === "POST" && isMetaRequest && url.searchParams.get("allow") === "1";
-  if (!isReadHttpMethod(req.method) && !explicitAllow) {
+  // Fork (F111): open the folder that holds the file, on the Gateway host.
+  const isReveal = req.method === "POST" && isMetaRequest && url.searchParams.get("reveal") === "1";
+  if (!isReadHttpMethod(req.method) && !explicitAllow && !isReveal) {
     return false;
   }
   applyControlUiSecurityHeaders(res, getRemoteControlUiIngressContext(req));
@@ -187,7 +189,7 @@ export async function handleControlUiAssistantMediaRequest(
         req,
         res,
         cfg: opts?.cfg ?? opts?.config,
-        allowQueryToken: !explicitAllow,
+        allowQueryToken: !explicitAllow && !isReveal,
         requiredOperatorMethod: messageId ? "chat.message.get" : "assistant.media.get",
       })
     : undefined;
@@ -241,6 +243,10 @@ export async function handleControlUiAssistantMediaRequest(
   }
   source = resolvedSource;
   const ticket = ticketCandidate?.source === source ? ticketCandidate : undefined;
+  if (isReveal && !policy.canAllow) {
+    sendJson(res, 403, { error: "Opening a folder on the Gateway host requires operator.admin" });
+    return true;
+  }
   if (explicitAllow && !policy.canAllow) {
     sendJson(res, 403, { error: "Allowing an outside image requires operator.admin" });
     return true;
@@ -286,6 +292,12 @@ export async function handleControlUiAssistantMediaRequest(
       assertCurrentPolicy();
       publish();
     });
+  if (isReveal) {
+    const { revealAssistantMedia } = await import("./control-ui-attachment-location-fork.js");
+    const outcome = await revealAssistantMedia(source, policy, assertCurrentPolicy);
+    sendJson(res, outcome.ok ? 200 : 409, outcome);
+    return true;
+  }
   if (isMetaRequest) {
     const { assertSourceCurrent, ...availability } = await resolveAssistantMediaAvailability(
       source,
