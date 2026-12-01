@@ -66,6 +66,7 @@ import { startSessionColdStorageMaintenance } from "./session-cold-storage-maint
 import { tryResolveSessionCompatibilityOwnerAgentId } from "./session-request-agent.js";
 import { captureGatewayScopeMatcher } from "./session-runtime-scope.js";
 import { checkGatewayInstallationReplacement } from "./stale-install.js";
+import { startGatewayUsageLimitWrapUp } from "./usage-limit-wrapup-fork.js";
 import { startWorktreeMaintenance } from "./worktree-maintenance.js";
 
 // Hourly sweep plus a one-day grace bounds orphan storage without racing the
@@ -163,6 +164,8 @@ export function startGatewayMaintenanceTimers(params: {
     });
     params.nodeSendToAllSubscribed("health", snap);
   });
+  // Fork (N20): running turns stop on an intermediate result before a usage limit cuts them off.
+  const stopUsageLimitWrapUp = startGatewayUsageLimitWrapUp(params.getRuntimeConfig);
   // Fork: restart-pending notice for Control UIs (gateway.restart).
   setGatewayRestartNoticeBroadcaster((payload) => {
     params.broadcast(GATEWAY_EVENT_RESTART, payload);
@@ -613,6 +616,7 @@ export function startGatewayMaintenanceTimers(params: {
   const stopPeriodicTasks = () => {
     if (!periodicTasksStopPromise) {
       restartDrainSignal.removeEventListener("abort", onRestartDrain);
+      stopUsageLimitWrapUp();
       periodicTasksStopPromise = Promise.allSettled([
         scheduler.stop(),
         worktreeMaintenance.stop(),

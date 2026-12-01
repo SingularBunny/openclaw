@@ -3,6 +3,8 @@ import {
   clearProviderLimitWrapUpForTest,
   onProviderLimitWrapUp,
   observeProviderLimitUtilization,
+  observeProviderUsageWindows,
+  rememberProviderPlanTier,
   resolveLimitWrapUpThreshold,
 } from "./provider-usage.limit-wrapup.js";
 
@@ -55,6 +57,30 @@ describe("provider limit wrap-up", () => {
     observeProviderLimitUtilization({ ...near, utilization: 1 });
     observeProviderLimitUtilization({ ...near, resetAt: RESET + 30_000, utilization: 1 });
     expect(seen).toHaveLength(1);
+  });
+
+  it("uses the plan of the provider once it is known", () => {
+    const seen: unknown[] = [];
+    onProviderLimitWrapUp((event) => seen.push(event));
+    rememberProviderPlanTier("anthropic", "default_claude_max_20x");
+    observeProviderLimitUtilization({ ...near, utilization: 0.99 });
+    expect(seen).toEqual([]);
+    observeProviderLimitUtilization({ ...near, utilization: 0.998 });
+    expect(seen).toHaveLength(1);
+  });
+
+  it("reads the short windows of any provider from a usage summary", () => {
+    const seen: { provider: string }[] = [];
+    onProviderLimitWrapUp((event) => seen.push(event));
+    observeProviderUsageWindows(
+      [
+        { provider: "minimax", windows: [{ label: "5h", usedPercent: 96, resetAt: RESET }] },
+        { provider: "zai", windows: [{ label: "Week", usedPercent: 100, resetAt: RESET }] },
+        { provider: "openai", windows: [{ label: "5h", usedPercent: 99 }] },
+      ],
+      NOW,
+    );
+    expect(seen.map(({ provider }) => provider)).toEqual(["minimax"]);
   });
 
   it("keeps telling the other listeners when one throws", () => {

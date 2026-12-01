@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  clearProviderLimitWrapUpForTest,
+  onProviderLimitWrapUp,
+} from "./provider-usage.limit-wrapup.js";
+import {
   clearProviderUsageRateLimitsForTest,
   overlayProviderUsageRateLimits,
   readProviderUsageRateLimits,
@@ -9,7 +13,25 @@ import {
 const NOW = Date.parse("2026-11-10T12:00:00Z");
 
 describe("provider usage rate-limit state", () => {
-  afterEach(() => clearProviderUsageRateLimitsForTest());
+  afterEach(() => {
+    clearProviderUsageRateLimitsForTest();
+    clearProviderLimitWrapUpForTest();
+  });
+
+  it("passes the used share of a window on, and keeps it out of the status", () => {
+    const seen: unknown[] = [];
+    onProviderLimitWrapUp((event) => seen.push(event));
+    const resetAt = Date.now() + 60_000;
+    recordProviderUsageRateLimit({
+      provider: "anthropic",
+      status: "allowed_warning",
+      limitType: "five_hour",
+      resetAt,
+      utilization: 0.97,
+    });
+    expect(seen).toEqual([{ provider: "anthropic", limitType: "five_hour", resetAt }]);
+    expect(readProviderUsageRateLimits().get("anthropic")).not.toHaveProperty("utilization");
+  });
 
   it("keeps the latest valid status until its reset passes", () => {
     expect(recordProviderUsageRateLimit({ provider: "anthropic", status: "bogus" })).toBe(false);

@@ -1,7 +1,7 @@
 // Fork (N20): tells the Gateway that a provider's short usage window is about to run out, once per
 // window, so running chats can stop on an intermediate result instead of being cut off.
 // Thresholds are the ones Claude Code uses for its own note: 95%, 99% on Max 5x, 99.75% on Max 20x.
-import type { UsageProviderId } from "./provider-usage.types.js";
+import type { UsageProviderId, UsageWindow } from "./provider-usage.types.js";
 
 export type ProviderLimitWrapUp = {
   provider: UsageProviderId;
@@ -23,6 +23,7 @@ const RESET_DRIFT_MS = 5 * 60_000;
 type WrapUpState = {
   listeners: Set<(event: ProviderLimitWrapUp) => void>;
   notified: Map<string, number>;
+  planTiers: Map<string, string>;
 };
 
 // Plugin runtimes can load as separate module copies; one process-wide state keeps a single owner.
@@ -30,7 +31,11 @@ const STATE_KEY = Symbol.for("openclaw.providerUsage.limitWrapUp");
 
 function wrapUpState(): WrapUpState {
   const holder = globalThis as unknown as Record<PropertyKey, WrapUpState | undefined>;
-  return (holder[STATE_KEY] ??= { listeners: new Set(), notified: new Map() });
+  return (holder[STATE_KEY] ??= {
+    listeners: new Set(),
+    notified: new Map(),
+    planTiers: new Map(),
+  });
 }
 
 /** Share of the window after which chats wrap up; undefined when `OPENCLAW_LIMIT_WRAPUP_PERCENT` is 0. */
@@ -61,11 +66,10 @@ export function observeProviderLimitUtilization(params: {
   limitType: string;
   utilization: number;
   resetAt: number;
-  planTier?: string;
   now?: number;
 }): boolean {
   const { provider, limitType, utilization, resetAt } = params;
-  const threshold = resolveLimitWrapUpThreshold(params.planTier);
+  const threshold = resolveLimitWrapUpThreshold(wrapUpState().planTiers.get(provider));
   if (
     threshold === undefined ||
     !SHORT_WINDOWS.has(limitType) ||
@@ -92,8 +96,39 @@ export function observeProviderLimitUtilization(params: {
   return true;
 }
 
+/** The same for the windows of a usage summary. */
+export function observeProviderUsageWindows(
+  snapshots: readonly { provider: UsageProviderId; windows: readonly UsageWindow[] }[],
+  now = Date.now(),
+): void {
+  for (const { provider, windows } of snapshots) {
+    for (const { label, usedPercent, resetAt } of windows) {
+      if (resetAt !== undefined) {
+        observeProviderLimitUtilization({
+          provider,
+          limitType: label,
+          utilization: usedPercent / 100,
+          resetAt,
+          now,
+        });
+      }
+    }
+  }
+}
+
+/** The plan a provider's login names; it decides how close to the limit the note comes. */
+export function rememberProviderPlanTier(
+  provider: UsageProviderId,
+  tier: string | undefined,
+): void {
+  if (tier) {
+    wrapUpState().planTiers.set(provider, tier);
+  }
+}
+
 export function clearProviderLimitWrapUpForTest(): void {
   const state = wrapUpState();
   state.listeners.clear();
   state.notified.clear();
+  state.planTiers.clear();
 }

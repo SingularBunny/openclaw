@@ -7,6 +7,7 @@ import {
   ErrorCodes,
   validateSessionsUsageParams,
 } from "../../../packages/gateway-protocol/src/index.js";
+import { observeProviderUsageWindows } from "../../infra/provider-usage.limit-wrapup.js";
 import { overlayProviderUsageRateLimits } from "../../infra/provider-usage.rate-limit.js";
 import { resolveUsageCostWorkerDayBucket } from "../../infra/session-cost-usage-worker-runtime.js";
 import { loadSessionLogs, loadSessionUsageTimeSeries } from "../../infra/session-cost-usage.js";
@@ -96,6 +97,7 @@ export const usageHandlers: GatewayRequestHandlers = {
       config: context.getRuntimeConfig(),
       coldRead,
     });
+    observeProviderUsageWindows(summary.providers);
     // Fork: live turn-level rate-limit status is newer than the minute-cached windows.
     respond(true, overlayProviderUsageRateLimits(summary), undefined);
   },

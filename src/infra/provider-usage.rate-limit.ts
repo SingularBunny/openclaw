@@ -1,6 +1,7 @@
 // Fork: live subscription rate-limit status observed on model turns (for example Claude CLI
 // `rate_limit_event`). Usage endpoints are polled at most once a minute; this state lets
 // usage.status report "limit reached / resets at" as soon as a turn sees it.
+import { observeProviderLimitUtilization } from "./provider-usage.limit-wrapup.js";
 import { providerUsageLabel } from "./provider-usage.shared.js";
 import type {
   ProviderUsageRateLimit,
@@ -44,6 +45,8 @@ export function recordProviderUsageRateLimit(params: {
   status: string;
   limitType?: string;
   resetAt?: number;
+  /** Share of the window that is used, 0..1; not part of the status. */
+  utilization?: number;
   observedAt?: number;
 }): boolean {
   const status = params.status as ProviderUsageRateLimit["status"];
@@ -55,6 +58,14 @@ export function recordProviderUsageRateLimit(params: {
     params.resetAt !== undefined && Number.isFinite(params.resetAt) && params.resetAt > 0
       ? params.resetAt
       : undefined;
+  if (limitType && resetAt !== undefined && params.utilization !== undefined) {
+    observeProviderLimitUtilization({
+      provider: params.provider,
+      limitType,
+      utilization: params.utilization,
+      resetAt,
+    });
+  }
   rateLimitState().set(params.provider, {
     status,
     ...(limitType ? { limitType: limitType.slice(0, 64) } : {}),

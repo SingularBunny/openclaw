@@ -11,6 +11,7 @@ import { wrapFetchWithAbortSignal } from "./fetch.js";
 import { resolveProxyFetchFromEnv } from "./net/proxy-fetch.js";
 import { fetchWithRuntimeDispatcherOrMockedGlobal } from "./net/runtime-fetch.js";
 import { type ProviderAuth, resolveProviderAuths } from "./provider-usage.auth.js";
+import { rememberProviderPlanTier } from "./provider-usage.limit-wrapup.js";
 import {
   PROVIDER_USAGE_TIMEOUT_MS,
   ignoredErrors,
@@ -109,6 +110,8 @@ export async function loadProviderUsageSummary(
           if (!auth) {
             return undefined;
           }
+          // Fork (N20): the plan decides how close to the limit running chats are asked to stop.
+          rememberProviderPlanTier(auth.provider, auth.rateLimitTier);
           const snapshot = await resolveProviderUsageSnapshotWithPlugin({
             provider: auth.hookProvider ?? auth.provider,
             config,
