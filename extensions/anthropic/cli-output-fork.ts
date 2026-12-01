@@ -15,6 +15,8 @@ type ClaudeRateLimitObservation = {
   status: string;
   limitType?: string;
   resetAt?: number;
+  /** Share of the window that is used, 0..1. */
+  utilization?: number;
 };
 
 /**
@@ -35,8 +37,10 @@ export function parseClaudeRateLimitEvent(line: string): ClaudeRateLimitObservat
     return null;
   }
   const resetsAt = typeof info.resetsAt === "number" ? info.resetsAt : undefined;
+  const { utilization } = info;
   return {
     status: info.status,
+    ...(typeof utilization === "number" && utilization >= 0 ? { utilization } : {}),
     ...(typeof info.rateLimitType === "string" ? { limitType: info.rateLimitType } : {}),
     // Seconds per the stream-json contract; tolerate a millisecond value.
     ...(resetsAt !== undefined && Number.isFinite(resetsAt) && resetsAt > 0

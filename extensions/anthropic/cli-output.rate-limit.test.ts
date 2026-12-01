@@ -25,6 +25,23 @@ describe("Claude CLI rate_limit_event", () => {
     });
   });
 
+  it("keeps the share of the window that is used", () => {
+    const line = (utilization: unknown) =>
+      JSON.stringify({
+        type: "rate_limit_event",
+        rate_limit_info: {
+          status: "allowed_warning",
+          rateLimitType: "five_hour",
+          resetsAt: 1_799_996_400,
+          utilization,
+        },
+      });
+    expect(parseClaudeRateLimitEvent(line(0.96))).toMatchObject({ utilization: 0.96 });
+    for (const bad of ["0.96", -0.1, null]) {
+      expect(parseClaudeRateLimitEvent(line(bad))).not.toHaveProperty("utilization");
+    }
+  });
+
   it("ignores other records and malformed payloads", () => {
     expect(parseClaudeRateLimitEvent('{"type":"assistant","text":"rate_limit_event"}')).toBeNull();
     expect(
