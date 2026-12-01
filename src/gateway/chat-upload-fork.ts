@@ -1,11 +1,14 @@
-import { stat } from "node:fs/promises";
 // Fork (F113): a chat attachment of any size. The browser streams it to the Gateway's media folder and
 // sends a reference; the model gets the path, never the bytes.
+import { stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { formatDiskSpaceBytes, tryReadDiskSpace } from "../infra/disk-space.js";
+import { registerForkFeature } from "../infra/fork-features.js";
 import { getMediaDir, resolveMediaBufferPath, saveMediaStream } from "../media/store.js";
 import { sendJson } from "./http-common.js";
 import { rejectDisabledGatewayUpload } from "./http-upload-policy.js";
+
+registerForkFeature("chat-upload");
 
 const MB = 1024 * 1024;
 /** Left free on the disk after an upload, so the Gateway keeps writing its databases. */

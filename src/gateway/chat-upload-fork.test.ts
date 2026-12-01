@@ -7,6 +7,7 @@ import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,
 } from "../config/runtime-snapshot.js";
+import { hasForkFeature } from "../infra/fork-features.js";
 import { CHAT_UPLOAD_MIME } from "../shared/chat-upload.js";
 import { parseMessageWithAttachments } from "./chat-attachments.js";
 import { handleControlUiAssistantMediaRequest } from "./control-ui.js";
@@ -51,6 +52,10 @@ const reference = (id: string, fileName: string) => ({
 });
 
 describe("chat upload", () => {
+  it("is announced to plugins as a fork feature", () => {
+    expect(hasForkFeature("chat-upload")).toBe(true);
+  });
+
   it("streams a file past every attachment limit to disk and hands the model a path", async () => {
     await withTempHome("chat-upload-", async () => {
       const bytes = randomBytes(30 * 1024 * 1024);

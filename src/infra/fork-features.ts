@@ -3,6 +3,7 @@
 // `globalThis[Symbol.for("openclaw.fork.features")]?.has("<id>")`. Ids:
 // - `proxy-route-urls`: OPENCLAW_PROXY_ROUTES URL targets route their hosts through that proxy URL
 //   (older forks accept only the managed proxy URL there).
+// - `chat-upload`: a chat streams a file of any size to the Gateway's disk (OPENCLAW_CHAT_UPLOAD_MAX_MB).
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 
 export const FORK_FEATURES_KEY = Symbol.for("openclaw.fork.features");
