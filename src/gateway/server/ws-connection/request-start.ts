@@ -6,6 +6,7 @@ import { racePromiseWithAbortSignal } from "../../../infra/abort-signal.js";
 import { runWithMainThreadTask } from "../../../infra/main-thread-stall.js";
 import { runOutsideGatewayRootWorkAdmission } from "../../../process/gateway-work-admission.js";
 import { createDeferredCore } from "../../../shared/deferred.js";
+import { MAX_OPERATOR_PAYLOAD_BYTES } from "../../payload-limits.js";
 
 type StartBudget = {
   count: number;
@@ -34,7 +35,8 @@ const workBudget: StartBudget = {
   count: 0,
   bytes: 0,
   maxCount: 1024,
-  maxBytes: 50 * 1024 * 1024,
+  // Fork (F112): two whole operator frames, as upstream admits two of its own.
+  maxBytes: 2 * MAX_OPERATOR_PAYLOAD_BYTES,
   maxConnectionCount: 256,
   connections: new Map(),
 };

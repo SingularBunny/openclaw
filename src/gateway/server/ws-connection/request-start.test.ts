@@ -2,6 +2,7 @@ import { performance } from "node:perf_hooks";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDeferredCore } from "../../../shared/deferred.js";
+import { MAX_OPERATOR_PAYLOAD_BYTES } from "../../payload-limits.js";
 import { GatewayRequestStartTimeoutError, scheduleGatewayRequestStart } from "./request-start.js";
 
 const permissions: Promise<void>[] = [];
@@ -392,7 +393,7 @@ describe("Gateway request start fairness", () => {
   it.each([
     { kind: "control frames", bytes: 1, count: 1024, request: subscribeRequest },
     { kind: "control bytes", bytes: 4096, count: 256, request: subscribeRequest },
-    { kind: "work bytes", bytes: 25 * 1024 * 1024, count: 2, request: workRequest },
+    { kind: "work bytes", bytes: MAX_OPERATOR_PAYLOAD_BYTES, count: 2, request: workRequest },
   ])(
     "bounds $kind waiting capacity at $count frames of $bytes bytes",
     async ({ bytes, count, request }) => {
