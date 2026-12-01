@@ -140,3 +140,36 @@ describe("renderInboundDocumentContext", () => {
     expect(params.ctx).toEqual(original);
   });
 });
+
+describe("a file over the extraction limit (F113)", () => {
+  it("tells the model where to read it, or that it cannot without file tools", async () => {
+    const dir = tempDirs.make("openclaw-large-file-");
+    const file = path.join(dir, "backup.zip");
+    await fs.writeFile(file, Buffer.alloc(4096));
+    const attachment = { index: 0, path: file, mime: "application/zip" };
+    const extract = async () => {
+      const cache = new MediaAttachmentCache([attachment], {
+        localPathRoots: [dir],
+        includeDefaultLocalPathRoots: false,
+      });
+      try {
+        return await extractFileContext({
+          attachments: [attachment],
+          cache,
+          cfg: {},
+          limits: { ...resolveFileExtractionLimits({}), maxBytes: 1024 },
+          selfServePathsEnabled: false,
+        });
+      } finally {
+        await cache.cleanup();
+      }
+    };
+    const { blocks, localPathSelfServeUpgrades } = await extract();
+    expect(blocks[0]?.text).toContain("too large to include");
+    expect(blocks[0]?.text).not.toContain(dir);
+    const upgrade = localPathSelfServeUpgrades[0];
+    expect(upgrade?.fallback).toBe(blocks[0]?.text);
+    expect(upgrade?.render()).toContain(await fs.realpath(file));
+    expect(upgrade?.render()).toContain("with your tools");
+  });
+});

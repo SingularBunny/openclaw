@@ -1,9 +1,10 @@
-// One file-classification/extraction owner serves live input and retained model context.
 import {
   attachmentClassFromMime,
   type AttachmentClassification,
 } from "@openclaw/media-core/attachment-classify";
 import { mimeTypeFromFilePath, normalizeMimeType } from "@openclaw/media-core/mime";
+// One file-classification/extraction owner serves live input and retained model context.
+import { isMediaUnderstandingSkipError } from "../../packages/media-understanding-common/src/errors.js";
 import type { MsgContext } from "../auto-reply/templating.js";
 import type { OpenClawConfig } from "../config/types.js";
 import { logVerbose, shouldLogVerbose } from "../globals.js";
@@ -104,6 +105,13 @@ export async function extractFileContext(params: {
     } catch (err) {
       if (shouldLogVerbose()) {
         logVerbose(`media: file attachment skipped (buffer): ${String(err)}`);
+      }
+      if (isMediaUnderstandingSkipError(err) && err.reason === "maxBytes") {
+        const localPath = cache.approvedLocalPath(attachment.index);
+        return {
+          outcome: { kind: "too-large", ...(localPath ? { localPath } : {}) },
+          filename: displayFilename,
+        };
       }
       return { outcome: { kind: "read-failure" }, filename: displayFilename };
     }
@@ -279,7 +287,10 @@ export async function extractFileContext(params: {
       text,
       consumesMarkerBudget: isSkippedFileOutcome(outcome),
     });
-    if (outcome.kind === "unsupported-format" && outcome.localPath) {
+    if (
+      (outcome.kind === "unsupported-format" || outcome.kind === "too-large") &&
+      outcome.localPath
+    ) {
       const fallback = renderFileAttachmentOutcome(outcome, { selfServeLocalPath: false });
       const selfServe = renderFileAttachmentOutcome(outcome);
       if (fallback && selfServe) {

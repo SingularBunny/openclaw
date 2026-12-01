@@ -408,6 +408,7 @@ async function stageSandboxMediaIntoWorkspace(
     }
 
     if (uploadsInPlace.has(entry.index)) {
+      staged.set(entry.index, source);
       continue;
     }
     const stagedPath = sandbox ? relativeDest : dest;
@@ -440,8 +441,7 @@ async function stageSandboxMediaIntoWorkspace(
       ({ index }) =>
         isManagedInboundMedia(media[index]!) &&
         !isManagedInboundPdf(media[index]!) &&
-        !staged.has(index) &&
-        !uploadsInPlace.has(index),
+        !staged.has(index),
     )
   ) {
     throw new Error(
@@ -455,7 +455,9 @@ async function stageSandboxMediaIntoWorkspace(
   const nextMedia = [...media];
   for (const [index, stagedPath] of staged) {
     const fact = nextMedia[index];
-    if (fact) {
+    if (fact && uploadsInPlace.has(index)) {
+      nextMedia[index] = { ...fact, path: stagedPath, readInPlace: true };
+    } else if (fact) {
       nextMedia[index] = {
         ...fact,
         path: stagedPath,

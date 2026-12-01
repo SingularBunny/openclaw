@@ -235,6 +235,12 @@ export class MediaAttachmentCache {
     }
   }
 
+  /** Fork (F113): the local file of an attachment whose path passed the root check, read or not. */
+  approvedLocalPath(attachmentIndex: number): string | undefined {
+    const entry = this.entries.get(attachmentIndex);
+    return entry?.statSize === undefined ? undefined : entry.resolvedPath;
+  }
+
   /** Reads the entry's currently resolved local file, or undefined once it is ruled out. */
   private async readEntryLocalBuffer(
     entry: AttachmentCacheEntry,

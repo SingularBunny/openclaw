@@ -258,8 +258,9 @@ it.each([
       const copy = path.join(fixture.root, staged.get(0)!);
       expect((await fs.stat(copy)).size).toBe(STAGED_INPUT_MAX_BYTES + 1);
     } else {
-      expect(staged.size).toBe(0);
-      expect(ctx.media?.[0]?.path).toBe(source);
+      expect(staged.get(0)).toBe(source);
+      expect(ctx.media?.[0]).toMatchObject({ path: source, readInPlace: true });
+      expect(sessionCtx.media?.[0]).toMatchObject({ path: source, readInPlace: true });
     }
   }),
 );

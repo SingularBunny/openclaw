@@ -30,12 +30,12 @@ function normalizeManagedInboundMediaRef(value: string): string {
   return `media://inbound/${path.basename(candidate)}`;
 }
 
-function sanitizeInlineMediaNoteValue(value: string | undefined): string {
+function sanitizeInlineMediaNoteValue(value: string | undefined, keepPath = false): string {
   const trimmed = value?.trim();
   if (!trimmed) {
     return "";
   }
-  return normalizeManagedInboundMediaRef(trimmed)
+  return (keepPath ? trimmed : normalizeManagedInboundMediaRef(trimmed))
     .replace(/[\p{Cc}\]]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -43,7 +43,7 @@ function sanitizeInlineMediaNoteValue(value: string | undefined): string {
 
 function formatMediaAttachedLine(fact: MediaFact, index: number, total: number): string {
   const prefix = total > 1 ? `[media attached ${index}/${total}: ` : "[media attached: ";
-  const pathValue = sanitizeInlineMediaNoteValue(fact.path);
+  const pathValue = sanitizeInlineMediaNoteValue(fact.path, fact.readInPlace);
   const typeRaw = sanitizeInlineMediaNoteValue(fact.contentType ?? fact.kind);
   const typePart = typeRaw ? ` (${typeRaw})` : "";
   const urlRaw = sanitizeInlineMediaNoteValue(fact.url);

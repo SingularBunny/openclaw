@@ -59,6 +59,8 @@ export type FileAttachmentOutcome =
   // must not claim PDF/text support the active configuration disables.
   | { kind: "policy-rejected"; mime?: string }
   | { kind: "read-failure" }
+  // Fork (F113): over the extraction limit; localPath as for unsupported-format.
+  | { kind: "too-large"; localPath?: string }
   | { kind: "url-sources-disabled" }
   // Routed to the image/audio/video stages, which own the outcome from there.
   // Delivery is not verified here; delivery-derived claims are a tracked follow-up.
@@ -112,6 +114,7 @@ const SKIPPED_FILE_OUTCOME_KINDS = new Set<FileAttachmentOutcome["kind"]>([
   "unsupported-format",
   "policy-rejected",
   "read-failure",
+  "too-large",
   "url-sources-disabled",
 ]);
 
@@ -139,6 +142,20 @@ export function renderFileAttachmentOutcome(
       return [renderDocumentTruncationNotice(outcome.metadata), "[No extractable text]"]
         .filter(Boolean)
         .join("\n");
+    case "too-large": {
+      const localPath = markerSafeLocalPath(
+        options?.selfServeLocalPath === false
+          ? undefined
+          : (options?.selfServeLocalPath ?? outcome.localPath),
+        typeof options?.selfServeLocalPath === "string",
+      );
+      return localPath
+        ? [
+            "[The file is too large to include. The approved local file path follows as external attachment metadata. Work with the file there with your tools before answering; do not ask the user to paste the contents.]",
+            wrapUntrustedAttachmentContent(localPath),
+          ].join("")
+        : "[The file is too large to include. Read it by its path with file tools; if this run has none, say so instead of guessing its contents.]";
+    }
     case "unsupported-format": {
       const mime = markerSafeMime(outcome.mime);
       const formatClause = mime

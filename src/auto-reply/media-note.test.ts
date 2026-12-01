@@ -90,6 +90,23 @@ describe("buildInboundMediaNote", () => {
     expect(note).toBe("[media attached: media://inbound/photo---abc123.png (image/png)]");
   });
 
+  it("names the path of an upload the agent reads where it is (F113)", () => {
+    const inboundPath = path.join(getMediaDir(), "inbound", "film---abc123.mp4");
+    const note = buildInboundMediaNoteProjection({
+      media: [
+        {
+          path: inboundPath,
+          url: "media://inbound/film---abc123.mp4",
+          contentType: "video/mp4",
+          readInPlace: true,
+        },
+      ],
+    }).text;
+    expect(note).toBe(
+      `[media attached: ${inboundPath} (video/mp4) | media://inbound/film---abc123.mp4]`,
+    );
+  });
+
   it("keeps image attachments after image descriptions are added", () => {
     const projection = buildProjection({
       MediaPaths: ["/tmp/photo.png"],

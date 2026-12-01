@@ -31,6 +31,8 @@ export type MediaFact = {
   workspaceDir?: string;
   /** Internal proof that this exact fact was covered by a legacy staged projection. */
   staged?: boolean;
+  /** Fork (F113): a large upload the host agent reads at `path`, in the media store. */
+  readInPlace?: boolean;
   // Declared field, not a symbol: suppression must survive every fact copy or
   // reprojection boundary; described images otherwise rehydrate or count failed.
   // Structured persistence may retain it; legacy Media* projections never emit it.
@@ -399,6 +401,7 @@ function normalizeMediaFact<TInput extends MediaFactInput>(
     messageId: normalizeOptionalString(input.messageId) ?? defaults.messageId,
     ...(workspaceDir ? { workspaceDir } : {}),
     ...(input.staged === true ? { staged: true } : {}),
+    ...(input.readInPlace === true ? { readInPlace: true } : {}),
     ...(input.hydrationSuppressed === true ? { hydrationSuppressed: true } : {}),
   };
 }
