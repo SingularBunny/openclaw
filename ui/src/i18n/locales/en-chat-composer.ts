@@ -296,6 +296,8 @@ const catalog = {
       imagesOnly: "Side chat accepts image attachments only.",
       tooLarge: "Too large to send: {names}{more}",
       tooLargeToast: "File too large. Try a smaller file.",
+      batchTooLargeToast:
+        "Not added: {names}{more}. All files of one message can take up to {limit}; send the rest in the next message.",
       openOriginal: "Open original",
       compressToFit: "Compress to fit",
       retryCompression: "Retry compression",

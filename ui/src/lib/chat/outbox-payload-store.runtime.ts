@@ -11,10 +11,11 @@ import {
 import { readChatSelectionAnnotation } from "./selection-annotation.ts";
 
 const STORE_NAME = "outboxPayloads";
-const MAX_PAYLOAD_BYTES = 25 * 1024 * 1024;
+// Fork (F112): a queued message may carry what one send may (Gateway operator frame, ~120 MB).
+const MAX_PAYLOAD_BYTES = 125 * 1024 * 1024;
 // Never evict a queued input to admit another one. The origin-wide bound also
 // bounds orphaned payloads after a tab closes without retiring its metadata.
-const MAX_RETAINED_BYTES = 250 * 1024 * 1024;
+const MAX_RETAINED_BYTES = 500 * 1024 * 1024;
 const MAX_RETAINED_PAYLOADS = 1000;
 export type OutboxPayloadFailure = "capacity" | "unavailable" | "missing";
 type PayloadReference = NonNullable<ChatQueueItem["attachmentPayload"]>;

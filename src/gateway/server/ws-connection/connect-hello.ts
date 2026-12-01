@@ -44,7 +44,7 @@ import { ADMIN_SCOPE } from "../../method-scopes.js";
 import { scheduleNodeConnectionNotification } from "../../node-connection-notifications.js";
 import { resolveOperatorRolePolicy } from "../../operator-role-policy.js";
 import { broadcastRejectedNodePairing } from "../../pairing-events.js";
-import { MAX_PAYLOAD_BYTES } from "../../payload-limits.js";
+import { MAX_OPERATOR_PAYLOAD_BYTES, MAX_PAYLOAD_BYTES } from "../../payload-limits.js";
 import { resolveBrowserAuthOrigin } from "../../provider-browser-auth.js";
 import {
   MAX_BUFFERED_BYTES,
@@ -275,7 +275,7 @@ export async function sendGatewayHello(
         : {}),
     },
     policy: {
-      maxPayload: MAX_PAYLOAD_BYTES,
+      maxPayload: role === "operator" ? MAX_OPERATOR_PAYLOAD_BYTES : MAX_PAYLOAD_BYTES,
       maxBufferedBytes: MAX_BUFFERED_BYTES,
       tickIntervalMs: TICK_INTERVAL_MS,
       attachments: resolveChatAttachmentPolicy(context.configSnapshot),

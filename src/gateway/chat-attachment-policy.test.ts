@@ -20,16 +20,15 @@ describe("resolveChatAttachmentMaxBytes", () => {
 
 // Frame budget mirrored from the policy module: base64 expands 4/3 and the
 // JSON envelope needs slack, so the advertised ceiling must fit one WS frame.
-const MAX_ADVERTISED_BYTES = Math.floor(((25 * MB - 256 * 1024) * 3) / 4);
+const MAX_ADVERTISED_BYTES = Math.floor(((160 * MB - 256 * 1024) * 3) / 4);
 
 describe("resolveChatAttachmentPolicy", () => {
   it("clamps the advertised ceiling to what one WS frame can carry as base64", () => {
-    // The 20MB default and any raised mediaMaxMb both exceed the frame budget:
-    // advertising them would let the client encode a frame the server
-    // hard-drops with 1009.
-    expect(resolveChatAttachmentPolicy({} as OpenClawConfig).maxBytes).toBe(MAX_ADVERTISED_BYTES);
-    expect(resolveChatAttachmentPolicy(cfgWithMediaMaxMb(50)).maxBytes).toBe(MAX_ADVERTISED_BYTES);
-    expect(MAX_ADVERTISED_BYTES).toBeLessThan(20 * MB);
+    // A mediaMaxMb over the frame budget must not let the client encode a frame the
+    // server hard-drops with 1009. The 20MB default fits the fork's operator frame (F112).
+    expect(resolveChatAttachmentPolicy({} as OpenClawConfig).maxBytes).toBe(20 * MB);
+    expect(resolveChatAttachmentPolicy(cfgWithMediaMaxMb(500)).maxBytes).toBe(MAX_ADVERTISED_BYTES);
+    expect(MAX_ADVERTISED_BYTES).toBeLessThan(120 * MB);
   });
 
   it("keeps both ceilings positive so the hello-ok schema stays satisfiable", () => {

@@ -6,6 +6,7 @@ import { resolveChatAttachmentFrameBudgetBytes } from "../../../../../src/shared
 import type { GatewayHelloOk } from "../../../api/gateway.ts";
 import { t } from "../../../i18n/index.ts";
 import { registerChatComposerEnglish } from "../../../i18n/locales/en-chat-composer.ts";
+import { formatBytes } from "../../../lib/agents/display.ts";
 import type { ChatAttachment } from "../../../lib/chat/chat-types.ts";
 import { showToast } from "../../../lib/toast.ts";
 import { getChatAttachmentDataUrl } from "../attachment-payload-store.ts";
@@ -53,6 +54,7 @@ export function admitAttachmentFiles(
   const admitted: File[] = [];
   const empty: File[] = [];
   const oversized: File[] = [];
+  const overBatch: File[] = [];
   let total = stagedBytes;
   for (const file of candidates) {
     const compressible = options.compressVideos && file.type.startsWith("video/");
@@ -69,16 +71,27 @@ export function admitAttachmentFiles(
       (reservation <= 0 ||
         (file.size > reservation &&
           !compressible &&
-          !(options.resizeImages && canResizeChatAttachment(file))) ||
-        total + reservation > limits.maxBatchBytes)
+          !(options.resizeImages && canResizeChatAttachment(file))))
     ) {
-      oversized.push(file);
+      // Nothing is left for a file that fits by itself: the message is full, not the file too large.
+      (reservation <= 0 && limits.maxBatchBytes > 0 ? overBatch : oversized).push(file);
+    } else if (limits && total + reservation > limits.maxBatchBytes) {
+      (reservation > limits.maxBatchBytes ? oversized : overBatch).push(file);
     } else {
       admitted.push(file);
       total += reservation;
     }
   }
-  if (options.notify !== false && (oversized.length > 0 || empty.length > 0)) {
+  if (options.notify !== false && overBatch.length > 0) {
+    showToast({
+      message: t("chat.attachments.batchTooLargeToast", {
+        ...attachmentNames(overBatch.map((file) => file.name)),
+        limit: formatBytes(limits?.maxBatchBytes ?? 0),
+      }),
+      placement: "top-center",
+      severity: "error",
+    });
+  } else if (options.notify !== false && (oversized.length > 0 || empty.length > 0)) {
     showToast({
       message: t(
         oversized.length ? "chat.attachments.tooLargeToast" : "chat.attachments.readFailed",
@@ -88,6 +101,16 @@ export function admitAttachmentFiles(
     });
   }
   return admitted;
+}
+
+function attachmentNames(names: readonly string[]): { names: string; more: string } {
+  return {
+    names: names
+      .slice(0, 3)
+      .map((name) => (name.trim() ? name : t("chat.attachments.attachedFile")))
+      .join(", "),
+    more: names.length > 3 ? ` +${names.length - 3}` : "",
+  };
 }
 
 export function attachmentReservationBytes(
@@ -137,15 +160,9 @@ export function attachmentBatchRejection(
     return false;
   });
   return oversized.length > 0
-    ? t("chat.attachments.tooLarge", {
-        names: oversized
-          .slice(0, 3)
-          .map((attachment) => {
-            const name = attachment.fileName ?? "";
-            return name.trim() ? name : t("chat.attachments.attachedFile");
-          })
-          .join(", "),
-        more: oversized.length > 3 ? ` +${oversized.length - 3}` : "",
-      })
+    ? t(
+        "chat.attachments.tooLarge",
+        attachmentNames(oversized.map((attachment) => attachment.fileName ?? "")),
+      )
     : undefined;
 }

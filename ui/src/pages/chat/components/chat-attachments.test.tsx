@@ -12,6 +12,7 @@ import { flush, waitForSolid } from "../../../test-helpers/solid-settle.ts";
 import * as payloads from "../attachment-payload-store.ts";
 import "../../../lib/toast-host.tsx";
 import {
+  admitAttachmentFiles,
   chatAttachmentBatchBytes,
   resolveChatAttachmentLimits,
 } from "./chat-attachment-admission.ts";
@@ -38,6 +39,25 @@ it("memoizes each advertised policy and derives the default decoded frame budget
   });
   expect(resolveChatAttachmentLimits(undefined)).toBeUndefined();
   expect(resolveChatAttachmentLimits({ maxPayload: policy.maxPayload })).toBeUndefined();
+});
+
+// Fork (F112): four phone photos filled the old 25 MiB frame; the fifth was called too large.
+it("takes many photos in one message and names the files that do not fit", () => {
+  const photo = (name: string) =>
+    new File([new Uint8Array(5 * 1024 * 1024)], name, { type: "image/jpeg" });
+  const showToast = vi.spyOn(toast, "showToast").mockImplementation(() => undefined as never);
+  onTestFinished(() => showToast.mockRestore());
+  const photos = Array.from({ length: 5 }, (_, i) => photo(`photo-${i}.jpg`));
+  const attachments = { maxBytes: 20 * 1024 * 1024, maxImageBytes: 6 * 1024 * 1024 };
+  const limits = (maxPayload: number) => resolveChatAttachmentLimits({ maxPayload, attachments });
+  expect(admitAttachmentFiles(photos, limits(160 * 1024 * 1024), 0)).toHaveLength(5);
+  expect(showToast).not.toHaveBeenCalled();
+  expect(admitAttachmentFiles(photos, limits(25 * 1024 * 1024), 0)).toHaveLength(3);
+  expect(showToast).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      message: expect.stringMatching(/photo-3\.jpg, photo-4\.jpg.*next message/),
+    }),
+  );
 });
 
 it("counts restored payload bytes when size metadata is absent or invalid", () => {
@@ -406,6 +426,8 @@ describe("chat attachment read failures", () => {
       admitted: [2],
       names: ["first.png", "third.png"],
       rejected: "second.png",
+      toast:
+        "Not added: second.png. All files of one message can take up to 6 B; send the rest in the next message.",
     },
     {
       mode: "ready and overlapping reads reserve the budget",
@@ -415,6 +437,8 @@ describe("chat attachment read failures", () => {
       admitted: [1, 0],
       names: ["ready", "reading.png"],
       rejected: "overflow.png",
+      toast:
+        "Not added: overflow.png. All files of one message can take up to 8 B; send the rest in the next message.",
     },
     {
       mode: "mixed empty and oversized failures report once",
@@ -426,22 +450,26 @@ describe("chat attachment read failures", () => {
       admitted: [0],
       names: [],
       rejected: "oversized.gif",
+      toast: undefined,
     },
-  ])("enforces admission: $mode", async ({ ready, limit, batches, admitted, names, rejected }) => {
-    fakeTimers();
-    const read = vi.spyOn(StubFileReader.prototype, "readAsDataURL");
-    const notify = vi.spyOn(toast, "showToast");
-    const h = readFixture(ready);
-    h.props.attachmentLimits = { maxBytes: 8, maxImageBytes: 8, maxBatchBytes: limit };
-    StubFileReader.heldNames = new Set(batches.flat().map((file) => file.name));
-    for (const [index, files] of batches.entries()) {
-      expect(h.append(files)).toBe(admitted[index]);
-    }
-    expect(h.names()).toEqual(names);
-    expect(read.mock.calls.map(([file]) => file.name)).not.toContain(rejected);
-    await expectAttachmentToast();
-    expect(notify).toHaveBeenCalledOnce();
-  });
+  ])(
+    "enforces admission: $mode",
+    async ({ ready, limit, batches, admitted, names, rejected, toast: message }) => {
+      fakeTimers();
+      const read = vi.spyOn(StubFileReader.prototype, "readAsDataURL");
+      const notify = vi.spyOn(toast, "showToast");
+      const h = readFixture(ready);
+      h.props.attachmentLimits = { maxBytes: 8, maxImageBytes: 8, maxBatchBytes: limit };
+      StubFileReader.heldNames = new Set(batches.flat().map((file) => file.name));
+      for (const [index, files] of batches.entries()) {
+        expect(h.append(files)).toBe(admitted[index]);
+      }
+      expect(h.names()).toEqual(names);
+      expect(read.mock.calls.map(([file]) => file.name)).not.toContain(rejected);
+      await expectAttachmentToast(message);
+      expect(notify).toHaveBeenCalledOnce();
+    },
+  );
 
   it("reserves the image ceiling for an oversized PNG while admitting following text files", async () => {
     const started = createDeferred<ResizeWorker>();
@@ -457,7 +485,9 @@ describe("chat attachment read failures", () => {
       ]),
     ).toBe(1);
     expect(h.names()).toEqual(["large.png", "first.txt", "fits.txt"]);
-    await expectAttachmentToast();
+    await expectAttachmentToast(
+      expect.stringMatching(/^Not added: overflow\.txt\./) as unknown as string,
+    );
   });
 
   it.each<[string, File[], string, number | undefined, string[]?, number?]>([

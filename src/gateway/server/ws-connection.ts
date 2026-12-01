@@ -11,7 +11,7 @@ import { touchPresence } from "../../infra/system-presence.js";
 import { logRejectedLargePayload } from "../../logging/diagnostic-payload.js";
 import { resolveHostedPluginSurfaceUrl } from "../hosted-plugin-surface-url.js";
 import { readPreparedGatewayIngressAttribution } from "../ingress-attribution.js";
-import { MAX_PAYLOAD_BYTES } from "../payload-limits.js";
+import { MAX_OPERATOR_PAYLOAD_BYTES, MAX_PAYLOAD_BYTES } from "../payload-limits.js";
 import { MAX_PREAUTH_PAYLOAD_BYTES } from "../server-constants.js";
 import { startWebSocketKeepalive } from "../websocket-keepalive.js";
 import { attachGatewayConnection, type GatewayConnectionOptions } from "./connection.js";
@@ -146,7 +146,9 @@ export function attachGatewayWsConnectionHandler(params: AttachGatewayWsConnecti
                 connectionKind === "worker"
                   ? WORKER_PROTOCOL_MAX_PAYLOAD_BYTES
                   : client
-                    ? MAX_PAYLOAD_BYTES
+                    ? client.connect.role === "operator"
+                      ? MAX_OPERATOR_PAYLOAD_BYTES
+                      : MAX_PAYLOAD_BYTES
                     : MAX_PREAUTH_PAYLOAD_BYTES,
               reason: client ? "ws_frame_limit" : "preauth_frame_limit",
             });

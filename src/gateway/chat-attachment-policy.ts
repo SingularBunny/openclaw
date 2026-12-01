@@ -4,11 +4,13 @@
 import { MAX_IMAGE_BYTES } from "@openclaw/media-core/constants";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { resolveChatAttachmentFrameBudgetBytes } from "../shared/chat-attachment-frame-budget.js";
-import { MAX_PAYLOAD_BYTES } from "./payload-limits.js";
+import { MAX_OPERATOR_PAYLOAD_BYTES } from "./payload-limits.js";
 
 const DEFAULT_CHAT_ATTACHMENT_MAX_MB = 20;
 
-const MAX_ADVERTISED_ATTACHMENT_BYTES = resolveChatAttachmentFrameBudgetBytes(MAX_PAYLOAD_BYTES);
+const MAX_ADVERTISED_ATTACHMENT_BYTES = resolveChatAttachmentFrameBudgetBytes(
+  MAX_OPERATOR_PAYLOAD_BYTES,
+);
 
 /** Default decoded-size ceiling when `agents.defaults.mediaMaxMb` is unset. */
 export const DEFAULT_CHAT_ATTACHMENT_MAX_BYTES = DEFAULT_CHAT_ATTACHMENT_MAX_MB * 1024 * 1024;

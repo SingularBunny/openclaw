@@ -1,5 +1,5 @@
 import type { WebSocket } from "ws";
-import { MAX_PAYLOAD_BYTES } from "../payload-limits.js";
+import { MAX_OPERATOR_PAYLOAD_BYTES, MAX_PAYLOAD_BYTES } from "../payload-limits.js";
 import type { GatewayRole } from "../role-policy.types.js";
 import type { PrepareGatewayAuthenticatedReceive } from "./connection-transport.js";
 
@@ -53,7 +53,8 @@ export function prepareGatewayReceiverHandoff(
   return {
     ok: true,
     value: () => {
-      receiver["_maxPayload"] = MAX_PAYLOAD_BYTES;
+      receiver["_maxPayload"] =
+        role === "operator" ? MAX_OPERATOR_PAYLOAD_BYTES : MAX_PAYLOAD_BYTES;
       if (role === "operator") {
         receiver["_allowSynchronousEvents"] = true;
       }
