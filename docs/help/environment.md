@@ -161,6 +161,7 @@ Installed third-party plugins may declare additional credential variables in the
 | `OPENCLAW_SKIP_CHANNELS`             | Start the Gateway without channel transports for troubleshooting.                                      |
 | `OPENCLAW_THEME`                     | Force the TUI palette to `light` or `dark`.                                                            |
 | `OPENCLAW_MEDIA_MODEL_OVERRIDE`      | Fork: `0` ignores the model an agent names in the `image` or `pdf` tool; the configured model answers. |
+| `OPENCLAW_CHAT_UPLOAD_MAX_MB`        | Fork: largest file (MB) a chat streams to the Gateway host; unset or `0` leaves only the free disk space (1 GB stays reserved). |
 | `OPENCLAW_ASSISTANT_MEDIA_ROOTS`     | Fork: extra folders whose files the chat serves ([Extra chat-file folders](/web/control-ui/security-model#extra-chat-file-folders)). |
 
 ### Worker and catalog limits

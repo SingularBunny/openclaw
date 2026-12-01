@@ -17,6 +17,7 @@ import {
 import { extractOriginalFilename } from "../media/store.js";
 import { resolveAvatarMime } from "../shared/avatar-policy.js";
 import { normalizeChatImageRenditionWidth } from "../shared/chat-image-renditions.js";
+import { CHAT_UPLOAD_QUERY } from "../shared/chat-upload.js";
 import { createLazyRuntimeModule } from "../shared/lazy-runtime.js";
 import {
   controlUiAvatarResolutionMeta,
@@ -158,10 +159,27 @@ export async function handleControlUiAssistantMediaRequest(
     req.method === "POST" && isMetaRequest && url.searchParams.get("allow") === "1";
   // Fork (F111): open the folder that holds the file, on the Gateway host.
   const isReveal = req.method === "POST" && isMetaRequest && url.searchParams.get("reveal") === "1";
-  if (!isReadHttpMethod(req.method) && !explicitAllow && !isReveal) {
+  // Fork (F113): the bytes of a chat attachment too large for a message.
+  const isUpload = req.method === "POST" && url.searchParams.get(CHAT_UPLOAD_QUERY) === "1";
+  if (!isReadHttpMethod(req.method) && !explicitAllow && !isReveal && !isUpload) {
     return false;
   }
   applyControlUiSecurityHeaders(res, getRemoteControlUiIngressContext(req));
+  if (isUpload) {
+    const uploader = await authorizeControlUiReadRequestOrReply({
+      ...opts,
+      req,
+      res,
+      cfg: opts?.cfg ?? opts?.config,
+      allowQueryToken: false,
+      requiredOperatorMethod: "chat.send",
+    });
+    if (uploader) {
+      const { handleChatUpload } = await import("./chat-upload-fork.js");
+      await handleChatUpload(req, res, url);
+    }
+    return true;
+  }
   let source = normalizeAssistantMediaSource(url.searchParams.get("source") ?? "");
   if (!source) {
     respondControlUiNotFound(res);

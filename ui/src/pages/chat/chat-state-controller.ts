@@ -1,3 +1,4 @@
+import { resolveControlUiAuthToken } from "../../app/control-ui-auth.ts";
 import { registerControlUiReloadGuard } from "../../app/document-reload-guard.ts";
 import { t } from "../../i18n/index.ts";
 import type { ChatQueueItem, HumanMention } from "../../lib/chat/chat-types.ts";
@@ -179,6 +180,7 @@ export function createChatState<TState extends ChatPageHost>(
         attachmentReads: reads,
         attachments: state.chatAttachments,
         attachmentLimits: resolveChatAttachmentLimits(state.hello?.policy),
+        attachmentUpload: { authToken: resolveControlUiAuthToken(state), basePath: state.basePath },
         ...attachmentDestination.callbacks,
         pendingAttachmentReads: reads.pendingReads,
         readSignal,

@@ -3,12 +3,15 @@ import type { ImageLightboxItem } from "../../../components/image-lightbox.types
 import type { ChatAttachment } from "../../../lib/chat/chat-types.ts";
 import type { ChatAttachmentLimits } from "./chat-attachment-admission.ts";
 import type { ChatAttachmentReadLifecycle } from "./chat-attachment-reads.ts";
+import type { ChatUploadTarget } from "./chat-attachment-upload-fork.ts";
 import type { SidebarContent } from "./chat-sidebar-content-types.ts";
 
 export type ChatAttachmentControlsProps = {
   uploadConfig?: ApplicationConfigCapability;
   /** Decoded-size ceilings from hello policy; absent means no client-side cap. */
   attachmentLimits?: ChatAttachmentLimits;
+  /** Fork (F113): where a file too large for the message is streamed; absent keeps the ceilings. */
+  attachmentUpload?: ChatUploadTarget;
   /** Side chat sends selection metadata as text context, without a file payload. */
   selectionContextOnly?: boolean;
   attachmentReads?: ChatAttachmentReadLifecycle;

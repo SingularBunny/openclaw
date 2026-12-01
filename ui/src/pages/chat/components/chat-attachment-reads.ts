@@ -1,7 +1,9 @@
+import { CHAT_UPLOAD_MIME } from "../../../../../src/shared/chat-upload.js";
 import type { ApplicationConfigCapability } from "../../../app/config.ts";
 import { t } from "../../../i18n/index.ts";
 import { registerChatComposerEnglish } from "../../../i18n/locales/en-chat-composer.ts";
 import type { ChatAttachment } from "../../../lib/chat/chat-types.ts";
+import { formatUiError } from "../../../lib/format-error.ts";
 import { listen } from "../../../lib/reactive/listener.ts";
 import { showToast } from "../../../lib/toast.ts";
 import { uploadsEnabled, uploadsDisabledMessage } from "../../../lib/uploads.ts";
@@ -16,6 +18,7 @@ import {
   type ChatAttachmentLimits,
 } from "./chat-attachment-admission.ts";
 import { resizeChatAttachmentImage } from "./chat-attachment-image.ts";
+import { uploadChatAttachment, type ChatUploadTarget } from "./chat-attachment-upload-fork.ts";
 
 registerChatComposerEnglish();
 
@@ -33,6 +36,8 @@ export type ChatAttachmentRead = {
   errorMessage?: string;
   progress?: number;
   preparation?: "offer" | "compressing";
+  /** Fork (F113): the file is streamed to the Gateway's disk. */
+  upload?: boolean;
   compress?: () => void;
   reservedBytes?: number;
   cancel?: () => void;
@@ -100,18 +105,23 @@ export class ChatAttachmentReadLifecycle {
     destination: ChatAttachmentReadDestination,
     limits?: ChatAttachmentLimits,
     stagedBytes = 0,
+    uploads: ReadonlySet<File> = new Set(),
   ): PendingChatAttachmentRead[] {
     this.project(attachments);
     let total = stagedBytes;
     const entries = files.map((file): PendingChatAttachmentRead => {
-      const reservedBytes = attachmentReservationBytes(
-        file.size,
-        file.type,
-        limits,
-        file.type.startsWith("video/") ? (limits?.maxBatchBytes ?? Infinity) - total : Infinity,
-      );
+      const upload = uploads.has(file);
+      const reservedBytes = upload
+        ? 0
+        : attachmentReservationBytes(
+            file.size,
+            file.type,
+            limits,
+            file.type.startsWith("video/") ? (limits?.maxBatchBytes ?? Infinity) - total : Infinity,
+          );
       total += reservedBytes;
       return {
+        ...(upload ? { upload } : {}),
         reservedBytes,
         attachment: {
           id: generateAttachmentId(),
@@ -236,6 +246,7 @@ export function readChatAttachmentFile(
   props: {
     readSignal?: AbortSignal;
     attachmentLimits?: ChatAttachmentLimits;
+    attachmentUpload?: ChatUploadTarget;
     uploadConfig?: ApplicationConfigCapability;
   },
 ): void {
@@ -365,6 +376,30 @@ export function readChatAttachmentFile(
       finish("error");
     }
   };
+  if (entry.upload) {
+    // Fork (F113): sending a large file is not a stalled read; only its reference is read below.
+    setProcessing(false);
+    reads.updateProgress(entry, 0);
+    void uploadChatAttachment(file, props.attachmentUpload ?? {}, preparation.signal, (fraction) =>
+      reads.updateProgress(entry, fraction * 0.99),
+    ).then(
+      (reference) => {
+        if (settled) {
+          return;
+        }
+        preparedFile = reference;
+        entry.attachment = { ...entry.attachment, mimeType: CHAT_UPLOAD_MIME };
+        setProcessing(true);
+        try {
+          reader.readAsDataURL(reference);
+        } catch {
+          finish("error");
+        }
+      },
+      (error: unknown) => finish("error", formatUiError(error)),
+    );
+    return;
+  }
   const videoLimit = entry.reservedBytes ?? props.attachmentLimits?.maxBytes;
   const imageLimit = props.attachmentLimits?.maxImageBytes;
   if (videoLimit !== undefined && file.type.startsWith("video/") && file.size > videoLimit) {

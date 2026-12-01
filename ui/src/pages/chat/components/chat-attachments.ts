@@ -13,6 +13,7 @@ import type { ChatAttachmentControlsProps } from "./chat-attachment-controls.typ
 import { currentAttachments } from "./chat-attachment-draft.ts";
 import { dataImageClipboardFile } from "./chat-attachment-image.ts";
 import { ChatAttachmentReadLifecycle, readChatAttachmentFile } from "./chat-attachment-reads.ts";
+import { selectChatUploads } from "./chat-attachment-upload-fork.ts";
 
 registerChatComposerEnglish();
 
@@ -104,15 +105,23 @@ export function appendChatAttachmentFiles(
   }
   const reads = props.attachmentReads ?? new ChatAttachmentReadLifecycle(() => {});
   const stagedBytes = stagedAttachmentBytes(props);
-  const files = admitAttachmentFiles(
-    candidates.filter((file) => !unsupported.includes(file)),
-    props.attachmentLimits,
-    stagedBytes,
-    {
-      resizeImages: true,
-      compressVideos: true,
-    },
+  const accepted = candidates.filter((file) => !unsupported.includes(file));
+  const uploads =
+    props.attachmentUpload && !props.imagesOnly
+      ? selectChatUploads(accepted, props.attachmentLimits, stagedBytes)
+      : new Set<File>();
+  const inline = new Set(
+    admitAttachmentFiles(
+      accepted.filter((file) => !uploads.has(file)),
+      props.attachmentLimits,
+      stagedBytes,
+      {
+        resizeImages: true,
+        compressVideos: true,
+      },
+    ),
   );
+  const files = accepted.filter((file) => uploads.has(file) || inline.has(file));
   if (files.length === 0) {
     return 0;
   }
@@ -126,6 +135,7 @@ export function appendChatAttachmentFiles(
     },
     props.attachmentLimits,
     stagedBytes,
+    uploads,
   );
   entries.forEach((entry, index) => {
     const file = files[index];

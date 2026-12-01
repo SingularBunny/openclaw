@@ -3,6 +3,7 @@
 // instead of failing after the whole batch is base64-encoded. Resizable sources reserve
 // their per-file ceiling until preparation completes.
 import { resolveChatAttachmentFrameBudgetBytes } from "../../../../../src/shared/chat-attachment-frame-budget.ts";
+import { CHAT_UPLOAD_MIME } from "../../../../../src/shared/chat-upload.js";
 import type { GatewayHelloOk } from "../../../api/gateway.ts";
 import { t } from "../../../i18n/index.ts";
 import { registerChatComposerEnglish } from "../../../i18n/locales/en-chat-composer.ts";
@@ -124,6 +125,10 @@ export function attachmentReservationBytes(
 }
 
 function attachmentBytes(attachment: ChatAttachment): number {
+  // Fork (F113): the file is on the Gateway's disk; the message carries only its reference.
+  if (attachment.mimeType === CHAT_UPLOAD_MIME) {
+    return 0;
+  }
   const size = attachment.sizeBytes;
   if (typeof size === "number" && Number.isFinite(size) && size >= 0) {
     return size;

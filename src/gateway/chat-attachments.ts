@@ -1,5 +1,10 @@
 import { MAX_IMAGE_BYTES, type MediaKind } from "@openclaw/media-core/constants";
-import { extensionForMime, kindFromMime, normalizeMimeType } from "@openclaw/media-core/mime";
+import {
+  detectMime,
+  extensionForMime,
+  kindFromMime,
+  normalizeMimeType,
+} from "@openclaw/media-core/mime";
 import type { Static } from "typebox";
 import type { SchemaContract } from "../../packages/gateway-protocol/src/schema-contract.js";
 import type { ChatAttachmentSchema } from "../../packages/gateway-protocol/src/schema/logs-chat.js";
@@ -16,7 +21,9 @@ import type { MediaFact } from "../media/media-facts.js";
 import { probeMediaFilesWithinBudget } from "../media/media-probe.js";
 import type { PromptImageOrderEntry } from "../media/prompt-image-order.js";
 import { deleteMediaBuffer, saveMediaBuffer, type SavedMedia } from "../media/store.js";
+import { CHAT_UPLOAD_MIME } from "../shared/chat-upload.js";
 import { DEFAULT_CHAT_ATTACHMENT_MAX_BYTES } from "./chat-attachment-policy.js";
+import { resolveChatUpload } from "./chat-upload-fork.js";
 import { registerMediaCleanupDrain } from "./server-media-cleanup-lifecycle.js";
 import { SessionMutationAuthorizationChangedError } from "./session-mutation-authorization-error.js";
 import { formatForLog } from "./ws-log.js";
@@ -349,6 +356,40 @@ export async function parseMessageWithAttachments(
 
       if (b64.length === 0) {
         throw new UnsupportedAttachmentError("empty-payload", `attachment ${label}: empty payload`);
+      }
+      // Fork (F113): the bytes are on disk already; the model gets the path, whatever the type is.
+      if (mime === CHAT_UPLOAD_MIME) {
+        if (!acceptNonImage) {
+          throw new UnsupportedAttachmentError(
+            "unsupported-non-image",
+            `attachment ${label}: uploaded files are not supported on this entrypoint`,
+          );
+        }
+        const uploaded = await resolveChatUpload(b64).catch((error: unknown) => {
+          throw new Error(`attachment ${label}: ${formatErrorMessage(error)}`, { cause: error });
+        });
+        opts?.assertCurrent?.();
+        const mediaRef = `media://inbound/${uploaded.id}`;
+        updatedMessage += `\n[media attached: ${mediaRef}]`;
+        const uploadMime = (await detectMime({ filePath: uploaded.path })) ?? "";
+        offloadedRefs.push({
+          mediaRef,
+          id: uploaded.id,
+          path: uploaded.path,
+          // An image here is over the model's image limit: it goes as a plain file.
+          kind: uploadMime.startsWith("image/")
+            ? "unknown"
+            : (kindFromMime(uploadMime) ?? "unknown"),
+          mimeType:
+            uploadMime && !uploadMime.startsWith("image/")
+              ? uploadMime
+              : "application/octet-stream",
+          label,
+          sizeBytes: uploaded.sizeBytes,
+          sourceIndex: idx,
+          ...(att.origin === "paste" || att.origin === "file" ? { origin: att.origin } : {}),
+        });
+        continue;
       }
       const prepared = await prepareMediaAttachment(
         { base64: b64, label, mime, imageStorage: opts?.imageStorage },
