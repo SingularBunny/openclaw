@@ -16,7 +16,8 @@
  * - OPENCLAW_ASSISTANT_MEDIA_ROOTS: on the next chat file preview or download;
  * - OPENCLAW_MEDIA_MODEL_OVERRIDE: on the next image or pdf tool call;
  * - OPENCLAW_CHAT_UPLOAD_MAX_MB: on the next file upload;
- * - OPENCLAW_LIMIT_WRAPUP_PERCENT: on the next usage report of a provider.
+ * - OPENCLAW_LIMIT_WRAPUP_PERCENT: on the next usage report of a provider;
+ * - OPENCLAW_LIMIT_CONTINUE: when the limit of a held chat resets.
  */
 export const FORK_HOT_ENV_VARS = [
   "OPENCLAW_WORKER_PENDING_TASKS",
@@ -39,6 +40,7 @@ export const FORK_HOT_ENV_VARS = [
   "OPENCLAW_MEDIA_MODEL_OVERRIDE",
   "OPENCLAW_CHAT_UPLOAD_MAX_MB",
   "OPENCLAW_LIMIT_WRAPUP_PERCENT",
+  "OPENCLAW_LIMIT_CONTINUE",
 ] as const;
 
 /** Both config spellings: `env.vars.<NAME>` and the `env.<NAME>` shorthand. */

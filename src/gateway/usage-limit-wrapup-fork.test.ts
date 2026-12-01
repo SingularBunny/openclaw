@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearProviderLimitWrapUpForTest,
+  notifyProviderLimitReached,
   observeProviderLimitUtilization,
 } from "../infra/provider-usage.limit-wrapup.js";
 import { startUsageLimitWrapUp, USAGE_LIMIT_WRAPUP_TEXT } from "./usage-limit-wrapup-fork.js";
@@ -64,5 +65,27 @@ describe("usage limit wrap-up", () => {
     startUsageLimitWrapUp({ operations: () => [operation("a", "claude-cli")], steer })();
     near();
     expect(steer).not.toHaveBeenCalled();
+  });
+
+  it("holds the turns that took the note, and those the limit cuts off", async () => {
+    const hold = vi.fn(async () => {});
+    const stop = startUsageLimitWrapUp({
+      operations: () => [operation("took", "claude-cli"), operation("refused", "anthropic")],
+      steer: async (op) => ({ status: op.key === "took" ? "accepted" : "rejected" }),
+      hold,
+    });
+    near();
+    await vi.waitFor(() => expect(hold).toHaveBeenCalledOnce());
+    expect(hold.mock.calls[0]?.[0]).toMatchObject({ key: "took" });
+    hold.mockClear();
+    const event = { provider: "anthropic", limitType: "five_hour" } as const;
+    notifyProviderLimitReached({ ...event, resetAt: Date.now() + 1_000 });
+    await vi.waitFor(() => expect(hold).toHaveBeenCalledTimes(2));
+    hold.mockClear();
+    notifyProviderLimitReached({ ...event, limitType: "seven_day", resetAt: Date.now() + 1_000 });
+    notifyProviderLimitReached({ ...event, resetAt: Date.now() - 1_000 });
+    stop();
+    notifyProviderLimitReached({ ...event, resetAt: Date.now() + 1_000 });
+    expect(hold).not.toHaveBeenCalled();
   });
 });

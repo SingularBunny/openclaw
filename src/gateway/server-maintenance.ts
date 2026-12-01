@@ -1,7 +1,9 @@
+import path from "node:path";
 import { isFutureDateTimestampMs } from "@openclaw/normalization-core/number-coercion";
 import { isActiveEmbeddedRunId } from "../agents/embedded-agent-runner/runs.js";
 import { formatWorktreeGcResult } from "../agents/worktrees/gc-result.js";
 import { resolveSessionStorePathCore } from "../config/sessions/paths.js";
+import { resolveStateDir } from "../config/state-dir.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   hasAgentRunContextExecutionOwner,
@@ -26,6 +28,7 @@ import { checkTelemetryUpdate } from "../infra/telemetry.js";
 import { cleanOldMedia, pruneOutboundMedia, prunePlaybackTranscodeCache } from "../media/store.js";
 import {
   getGatewayRestartDrainSignal,
+  isGatewayRestartDraining,
   isGatewayWorkAdmissionClosed,
   tryBeginGatewaySuspendAdmission,
 } from "../process/gateway-work-admission.js";
@@ -66,7 +69,11 @@ import { startSessionColdStorageMaintenance } from "./session-cold-storage-maint
 import { tryResolveSessionCompatibilityOwnerAgentId } from "./session-request-agent.js";
 import { captureGatewayScopeMatcher } from "./session-runtime-scope.js";
 import { checkGatewayInstallationReplacement } from "./stale-install.js";
-import { startGatewayUsageLimitWrapUp } from "./usage-limit-wrapup-fork.js";
+import { UsageLimitHolds } from "./usage-limit-hold-fork.js";
+import {
+  releaseGatewayUsageLimitHolds,
+  startGatewayUsageLimitWrapUp,
+} from "./usage-limit-wrapup-fork.js";
 import { startWorktreeMaintenance } from "./worktree-maintenance.js";
 
 // Hourly sweep plus a one-day grace bounds orphan storage without racing the
@@ -165,7 +172,20 @@ export function startGatewayMaintenanceTimers(params: {
     params.nodeSendToAllSubscribed("health", snap);
   });
   // Fork (N20): running turns stop on an intermediate result before a usage limit cuts them off.
-  const stopUsageLimitWrapUp = startGatewayUsageLimitWrapUp(params.getRuntimeConfig);
+  const usageLimitHolds = new UsageLimitHolds(
+    path.join(resolveStateDir(), "usage-limit-holds.json"),
+    (message) => params.logHealth.error(message),
+  );
+  const stopUsageLimitWrapUp = startGatewayUsageLimitWrapUp(
+    params.getRuntimeConfig,
+    usageLimitHolds,
+  );
+  schedulePeriodic("usage-limit-holds", 60_000, async () => {
+    const context = params.resolveGatewayContext?.();
+    if (context && !isGatewayRestartDraining()) {
+      await releaseGatewayUsageLimitHolds(usageLimitHolds, context, restartDrainSignal);
+    }
+  });
   // Fork: restart-pending notice for Control UIs (gateway.restart).
   setGatewayRestartNoticeBroadcaster((payload) => {
     params.broadcast(GATEWAY_EVENT_RESTART, payload);

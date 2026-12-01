@@ -22,6 +22,7 @@ const RESET_DRIFT_MS = 5 * 60_000;
 
 type WrapUpState = {
   listeners: Set<(event: ProviderLimitWrapUp) => void>;
+  reachedListeners: Set<(event: ProviderLimitWrapUp) => void>;
   notified: Map<string, number>;
   planTiers: Map<string, string>;
 };
@@ -33,6 +34,7 @@ function wrapUpState(): WrapUpState {
   const holder = globalThis as unknown as Record<PropertyKey, WrapUpState | undefined>;
   return (holder[STATE_KEY] ??= {
     listeners: new Set(),
+    reachedListeners: new Set(),
     notified: new Map(),
     planTiers: new Map(),
   });
@@ -58,6 +60,33 @@ export function onProviderLimitWrapUp(listener: (event: ProviderLimitWrapUp) => 
   const { listeners } = wrapUpState();
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/** The limit itself is reached: the provider refuses work until it resets. */
+export function onProviderLimitReached(listener: (event: ProviderLimitWrapUp) => void): () => void {
+  const { reachedListeners } = wrapUpState();
+  reachedListeners.add(listener);
+  return () => reachedListeners.delete(listener);
+}
+
+export function notifyProviderLimitReached(event: ProviderLimitWrapUp, now = Date.now()): void {
+  if (!SHORT_WINDOWS.has(event.limitType) || event.resetAt <= now) {
+    return;
+  }
+  tell(wrapUpState().reachedListeners, event);
+}
+
+function tell(
+  listeners: ReadonlySet<(event: ProviderLimitWrapUp) => void>,
+  event: ProviderLimitWrapUp,
+): void {
+  for (const listener of listeners) {
+    try {
+      listener(event);
+    } catch {
+      // A failed listener must not keep the others from their chats.
+    }
+  }
 }
 
 /** Records how much of a window is used (0..1) and tells the listeners once when it passes the threshold. */
@@ -86,13 +115,7 @@ export function observeProviderLimitUtilization(params: {
     return false;
   }
   notified.set(provider, resetAt);
-  for (const listener of listeners) {
-    try {
-      listener({ provider, limitType, resetAt });
-    } catch {
-      // A failed listener must not keep the others from stopping their chats.
-    }
-  }
+  tell(listeners, { provider, limitType, resetAt });
   return true;
 }
 
@@ -129,6 +152,7 @@ export function rememberProviderPlanTier(
 export function clearProviderLimitWrapUpForTest(): void {
   const state = wrapUpState();
   state.listeners.clear();
+  state.reachedListeners.clear();
   state.notified.clear();
   state.planTiers.clear();
 }

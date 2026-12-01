@@ -92,7 +92,7 @@ type SessionIdentity = {
   parked?: boolean;
 };
 
-function canResumeSession(
+export function canResumeSession(
   sessionKey: string,
   entry: InternalSessionEntry,
   parked = false,
