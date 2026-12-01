@@ -1,0 +1,99 @@
+// Fork (N20): tells the Gateway that a provider's short usage window is about to run out, once per
+// window, so running chats can stop on an intermediate result instead of being cut off.
+// Thresholds are the ones Claude Code uses for its own note: 95%, 99% on Max 5x, 99.75% on Max 20x.
+import type { UsageProviderId } from "./provider-usage.types.js";
+
+export type ProviderLimitWrapUp = {
+  provider: UsageProviderId;
+  limitType: string;
+  /** Epoch ms when the limit resets. */
+  resetAt: number;
+};
+
+const DEFAULT_THRESHOLD = 0.95;
+const PLAN_THRESHOLDS: ReadonlyMap<string, number> = new Map([
+  ["default_claude_max_5x", 0.99],
+  ["default_claude_max_20x", 0.9975],
+]);
+/** Short windows only: a weekly limit can stay near its end for days. */
+const SHORT_WINDOWS = new Set(["five_hour", "5h"]);
+/** Reset times of one window drift a little between responses. */
+const RESET_DRIFT_MS = 5 * 60_000;
+
+type WrapUpState = {
+  listeners: Set<(event: ProviderLimitWrapUp) => void>;
+  notified: Map<string, number>;
+};
+
+// Plugin runtimes can load as separate module copies; one process-wide state keeps a single owner.
+const STATE_KEY = Symbol.for("openclaw.providerUsage.limitWrapUp");
+
+function wrapUpState(): WrapUpState {
+  const holder = globalThis as unknown as Record<PropertyKey, WrapUpState | undefined>;
+  return (holder[STATE_KEY] ??= { listeners: new Set(), notified: new Map() });
+}
+
+/** Share of the window after which chats wrap up; undefined when `OPENCLAW_LIMIT_WRAPUP_PERCENT` is 0. */
+export function resolveLimitWrapUpThreshold(
+  planTier: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): number | undefined {
+  const raw = env.OPENCLAW_LIMIT_WRAPUP_PERCENT?.trim();
+  const percent = raw ? Number(raw) : Number.NaN;
+  if (percent === 0) {
+    return undefined;
+  }
+  if (percent > 0 && percent <= 100) {
+    return percent / 100;
+  }
+  return (planTier ? PLAN_THRESHOLDS.get(planTier) : undefined) ?? DEFAULT_THRESHOLD;
+}
+
+export function onProviderLimitWrapUp(listener: (event: ProviderLimitWrapUp) => void): () => void {
+  const { listeners } = wrapUpState();
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Records how much of a window is used (0..1) and tells the listeners once when it passes the threshold. */
+export function observeProviderLimitUtilization(params: {
+  provider: UsageProviderId;
+  limitType: string;
+  utilization: number;
+  resetAt: number;
+  planTier?: string;
+  now?: number;
+}): boolean {
+  const { provider, limitType, utilization, resetAt } = params;
+  const threshold = resolveLimitWrapUpThreshold(params.planTier);
+  if (
+    threshold === undefined ||
+    !SHORT_WINDOWS.has(limitType) ||
+    !Number.isFinite(resetAt) ||
+    resetAt <= (params.now ?? Date.now()) ||
+    !(utilization >= threshold)
+  ) {
+    return false;
+  }
+  const { listeners, notified } = wrapUpState();
+  // One note per provider and window, whichever source reports it first.
+  const previous = notified.get(provider);
+  if (previous !== undefined && Math.abs(previous - resetAt) <= RESET_DRIFT_MS) {
+    return false;
+  }
+  notified.set(provider, resetAt);
+  for (const listener of listeners) {
+    try {
+      listener({ provider, limitType, resetAt });
+    } catch {
+      // A failed listener must not keep the others from stopping their chats.
+    }
+  }
+  return true;
+}
+
+export function clearProviderLimitWrapUpForTest(): void {
+  const state = wrapUpState();
+  state.listeners.clear();
+  state.notified.clear();
+}
