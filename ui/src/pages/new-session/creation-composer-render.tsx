@@ -5,6 +5,7 @@ import type { HumanMention } from "../../lib/chat/chat-types.ts";
 import { t } from "../../lib/reactive/i18n.ts";
 import { projectOwner } from "../../lib/reactive/projection.ts";
 import { resolveChatAttachmentLimits } from "../chat/components/chat-attachment-admission.ts";
+import { resolveChatUploadTarget } from "../chat/components/chat-attachment-upload-fork.ts";
 import { createComposerQuestions } from "../chat/components/chat-composer-questions.ts";
 import { getChatComposerState } from "../chat/components/chat-composer-state.ts";
 import type { ChatComposerProps } from "../chat/components/chat-composer-types.ts";
@@ -69,6 +70,7 @@ export function CreationComposer(props: {
             sendShortcut: context.theme?.settings.chatSendShortcut,
             uploadConfig: context.config,
             attachmentLimits: resolveChatAttachmentLimits(context.gateway.snapshot.hello?.policy),
+            attachmentUpload: resolveChatUploadTarget(context),
             attachments: attachmentDraft.attachments,
             getAttachments: () => attachmentDraft.attachments,
             attachmentReads: reads,

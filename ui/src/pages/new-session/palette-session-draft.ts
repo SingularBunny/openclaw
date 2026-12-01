@@ -9,6 +9,7 @@ import type { SessionCreateOutcome } from "../../lib/sessions/create.ts";
 import { showToast } from "../../lib/toast.ts";
 import { resolveChatAttachmentLimits } from "../chat/components/chat-attachment-admission.ts";
 import type { ChatAttachmentControlsProps } from "../chat/components/chat-attachment-controls.types.ts";
+import { resolveChatUploadTarget } from "../chat/components/chat-attachment-upload-fork.ts";
 import "../../styles/new-session.css";
 import "../../styles/chat/composer.css";
 import {
@@ -174,6 +175,7 @@ export class PaletteSessionDraft {
       attachmentLimits: resolveChatAttachmentLimits(
         this.read().context?.gateway.snapshot.hello?.policy,
       ),
+      attachmentUpload: resolveChatUploadTarget(this.read().context),
       disabled: this.messageLocked,
       getAttachments: () => attachmentDraft.attachments,
       readSignal,
@@ -220,6 +222,9 @@ export class PaletteSessionDraft {
       },
       get attachmentLimits() {
         return read().attachmentProps()?.attachmentLimits;
+      },
+      get attachmentUpload() {
+        return read().attachmentProps()?.attachmentUpload;
       },
       get readSignal() {
         return read().attachmentProps()?.readSignal;

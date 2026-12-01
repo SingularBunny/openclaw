@@ -38,6 +38,7 @@ import type { SessionToolOverrides } from "../../lib/sessions/patch.ts";
 import { resolveChatAttachmentLimits } from "../chat/components/chat-attachment-admission.ts";
 import { createChatAttachmentInputHandle } from "../chat/components/chat-attachment-inputs.ts";
 import { ChatAttachmentInputs } from "../chat/components/chat-attachment-inputs.tsx";
+import { resolveChatUploadTarget } from "../chat/components/chat-attachment-upload-fork.ts";
 import {
   createChatAttachmentDropHandlers,
   handleChatAttachmentPaste,
@@ -263,6 +264,7 @@ function prepareComposer(options: NewSessionComposerOptions, textarea: NewSessio
   const attachmentProps = {
     attachmentReads: attachmentDraft.reads,
     attachmentLimits: resolveChatAttachmentLimits(gateway?.snapshot.hello?.policy),
+    attachmentUpload: resolveChatUploadTarget(context),
     uploadConfig: context?.config,
     attachments: attachmentDraft.attachments,
     get disabled() {

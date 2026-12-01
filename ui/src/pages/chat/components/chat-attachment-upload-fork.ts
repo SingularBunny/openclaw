@@ -2,6 +2,8 @@
 // the message carries a small reference, so drafts, the queue and retries work as for any attachment.
 import { CHAT_UPLOAD_MIME, CHAT_UPLOAD_QUERY } from "../../../../../src/shared/chat-upload.js";
 import { normalizeBasePath } from "../../../app-route-paths.ts";
+import type { ApplicationContext } from "../../../app/context.ts";
+import { resolveControlUiAuthToken } from "../../../app/control-ui-auth.ts";
 import { t } from "../../../i18n/index.ts";
 import {
   attachmentReservationBytes,
@@ -10,6 +12,24 @@ import {
 import { canResizeChatAttachment } from "./chat-attachment-image.ts";
 
 export type ChatUploadTarget = { authToken?: string | null; basePath?: string };
+
+/** The upload target of a composer outside a chat page (a new chat, the command palette). */
+export function resolveChatUploadTarget(
+  context: { basePath?: string; gateway: ApplicationContext["gateway"] } | undefined,
+): ChatUploadTarget | undefined {
+  if (!context) {
+    return undefined;
+  }
+  const { connection, snapshot } = context.gateway;
+  return {
+    authToken: resolveControlUiAuthToken({
+      hello: snapshot.hello,
+      settings: { token: connection.token },
+      password: connection.password,
+    }),
+    basePath: context.basePath,
+  };
+}
 
 /** Whether a file has to go to disk: over its own ceiling, or past what is left of the message. */
 export function needsChatUpload(

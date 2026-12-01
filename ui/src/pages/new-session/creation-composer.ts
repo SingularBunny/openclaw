@@ -21,6 +21,7 @@ import { NewSessionAttachmentDraft } from "./attachment-draft.ts";
 registerNewSessionRuntimeEnglish();
 
 export type CreationComposerContext = {
+  readonly basePath?: string;
   readonly gateway: ApplicationGateway;
   readonly config: ApplicationConfigCapability;
   readonly lifecycleAbortSignal?: AbortSignal;
