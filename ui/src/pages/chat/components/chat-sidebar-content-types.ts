@@ -230,6 +230,8 @@ export type AttachmentSidebarContent = Omit<AttachmentSidebarSource, "src"> & {
   src?: string;
   mimeType?: string | null;
   sourceIdentity?: string;
+  /** Fork (F111): the message whose attachment it is; the media policy reads its session facts. */
+  messageId?: string;
   voiceNote?: boolean;
   plainText?: boolean;
   renderActions?: () => SolidJSX.Element;

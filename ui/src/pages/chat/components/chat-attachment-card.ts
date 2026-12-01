@@ -27,6 +27,8 @@ export type AttachmentCardHeaderOptions = {
   loading?: boolean;
   expandLabel?: string;
   onExpand?: () => void;
+  /** Fork (F111): opens the folder that holds the file. */
+  location?: () => Promise<void>;
   visualMode?: AttachmentFileVisualMode;
   voiceNote?: boolean;
 };

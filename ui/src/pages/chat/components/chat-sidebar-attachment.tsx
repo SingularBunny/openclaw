@@ -16,6 +16,7 @@ import {
   safePlainTextAttachmentHref,
   safeMediaAttachmentHref,
 } from "./chat-attachment-href.ts";
+import { AttachmentLocationButton, attachmentLocation } from "./chat-attachment-location-fork.tsx";
 import { FileDownloadButton } from "./chat-file-download-button.tsx";
 import type { FileSessionAttachment } from "./chat-file-session-attachment.ts";
 import { FileSessionMenu } from "./chat-file-session-menu.tsx";
@@ -104,13 +105,24 @@ function prepareAttachment(input: SidebarAttachmentProps, onSourceChange: () => 
 }
 
 export function SidebarAttachment(props: SidebarAttachmentProps) {
+  const location = () =>
+    props.content.plainText
+      ? undefined
+      : attachmentLocation(props.content.sourceIdentity, {
+          ...props.runtime,
+          ...(props.content.messageId ? { messageId: props.content.messageId } : {}),
+        });
   // Download-only attachments never resolve preview sources.
   return (
     <>
-      <Show when={!props.mobile && (props.attachment || props.content.file)}>
+      <Show when={!props.mobile && (props.attachment || props.content.file || location())}>
         <div class="sidebar-file-view__path-bar session-panel-rail" data-presentation="desktop">
           <span class="sidebar-file-view__path-field">{props.content.title}</span>
           <div class="session-panel-rail__actions">
+            <AttachmentLocationButton
+              location={location()}
+              class="btn btn--sm session-panel-rail__button"
+            />
             <Show when={props.content.file}>
               {(file) => (
                 <FileDownloadButton
@@ -120,7 +132,9 @@ export function SidebarAttachment(props: SidebarAttachmentProps) {
                 />
               )}
             </Show>
-            <FileSessionMenu attachment={props.attachment} />
+            <Show when={props.attachment}>
+              <FileSessionMenu attachment={props.attachment} />
+            </Show>
           </div>
         </div>
       </Show>

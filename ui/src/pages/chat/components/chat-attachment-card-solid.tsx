@@ -12,6 +12,7 @@ import {
 } from "./chat-attachment-card.ts";
 import { attachmentContextCopyRef } from "./chat-attachment-context-copy.ts";
 import { AttachmentFileIcon } from "./chat-attachment-file-icon-solid.tsx";
+import { AttachmentLocationButton } from "./chat-attachment-location-fork.tsx";
 
 registerEnglishCatalog(registerChatComposerEnglish);
 
@@ -170,6 +171,10 @@ export function AttachmentCardHeader(
         {props.voiceNote && !view().compactPreview ? (
           <span class="chat-assistant-attachment-badge">{t("chat.messages.voiceNote")}</span>
         ) : null}
+        <AttachmentLocationButton
+          location={props.location}
+          class="chat-assistant-attachment-card__action"
+        />
         {props.onDownload ? (
           <button
             type="button"

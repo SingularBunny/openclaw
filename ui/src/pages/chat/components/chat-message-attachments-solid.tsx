@@ -13,6 +13,7 @@ import {
   safePlainTextAttachmentHref,
   safeMediaAttachmentHref,
 } from "./chat-attachment-href.ts";
+import { attachmentLocation } from "./chat-attachment-location-fork.tsx";
 import { openResolvedImage } from "./chat-image-presentation.ts";
 import {
   shouldDeferAttachmentCard,
@@ -288,6 +289,7 @@ function prepareAttachment(
             mimeType: attachment.mimeType,
             ...(pastedText ? { plainText: true } : {}),
             sourceIdentity: attachment.url,
+            messageId: options.messageId,
             readForAttachment: (runtime, signal, maxBytes) =>
               readAttachmentSource(
                 attachment,
@@ -367,6 +369,9 @@ function AttachmentContent(
       downloadPending={Boolean(props.admission && !model().media)}
       downloadPendingFocusable={Boolean(props.admission)}
       onExpand={model().openAttachmentSidebar}
+      location={
+        model().pastedText ? undefined : attachmentLocation(attachment().url, props.options)
+      }
       voiceNote={attachment().isVoiceNote === true}
       elementRef={props.admission?.observeElement}
       onFocus={props.admission?.onAdmit}
