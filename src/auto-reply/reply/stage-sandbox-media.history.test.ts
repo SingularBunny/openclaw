@@ -235,3 +235,31 @@ it("keeps the managed PDF host path when the workspace copy exceeds the staging 
     expect(fixture.ctx.media[0]?.path).toBe(fixture.source);
     expect((await fs.stat(fixture.source)).size).toBe(size);
   }));
+
+it.each([
+  { where: "stays where it is on the host", sandbox: false },
+  { where: "is copied into a sandbox", sandbox: true },
+])("a chat upload over the staging limit $where", ({ sandbox }) =>
+  withHome("upload-media-", async (home) => {
+    const fixture = await mediaFixture(home, sandbox);
+    const source = path.join(path.dirname(fixture.source), "backup---1.zip");
+    await fs.writeFile(source, "");
+    await fs.truncate(source, STAGED_INPUT_MAX_BYTES + 1);
+    const { ctx, sessionCtx } = createSandboxMediaContexts(source);
+    const fact = {
+      path: source,
+      url: "media://inbound/backup---1.zip",
+      contentType: "application/zip",
+    };
+    ctx.media = [fact];
+    sessionCtx.media = [fact];
+    const { staged } = await stageSandboxMedia({ ...fixture, ctx, sessionCtx });
+    if (sandbox) {
+      const copy = path.join(fixture.root, staged.get(0)!);
+      expect((await fs.stat(copy)).size).toBe(STAGED_INPUT_MAX_BYTES + 1);
+    } else {
+      expect(staged.size).toBe(0);
+      expect(ctx.media?.[0]?.path).toBe(source);
+    }
+  }),
+);

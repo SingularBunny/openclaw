@@ -17,6 +17,7 @@ import { getAgentWorkspaceAccess } from "../../agents/workspace-access.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { logVerbose } from "../../globals.js";
 import { isAbortError } from "../../infra/abort-signal.js";
+import { tryReadDiskSpace } from "../../infra/disk-space.js";
 import {
   root as fsRoot,
   FsSafeError,
@@ -44,6 +45,8 @@ import { CONFIG_DIR } from "../../utils.js";
 import type { RuntimeMsgContext as MsgContext, TemplateContext } from "../templating.js";
 
 const SCP_STDERR_TAIL_CHARS = 16_384;
+// Fork (F113): disk space a copy of a large upload leaves free.
+const UPLOAD_COPY_RESERVE_BYTES = 1024 * 1024 * 1024;
 
 // Attachment indexes are the staging identity. Callers use this map to detect
 // partial failures without matching rewritten strings back to source paths.
@@ -197,6 +200,8 @@ async function stageSandboxMediaIntoWorkspace(
     : [];
 
   const usedNames = new Set<string>();
+  // Fork (F113): uploads over the staging limit that the agent reads where they are.
+  const uploadsInPlace = new Set<number>();
   const staged = new Map<number, string>();
   const stagedUrls = new Map<number, string>();
   const inputDirectory = stagedInputDirectory(crypto.randomUUID());
@@ -249,12 +254,28 @@ async function stageSandboxMediaIntoWorkspace(
       if (!destination.bridge) {
         // Validate before publishing the privacy marker; copyIn rechecks while copying.
         let clone: "auto" | "never";
+        let maxBytes = stagingMaxBytes;
         {
           await using opened = await openLocalFileSafely({ filePath: sourcePath });
-          if (opened.stat.size > stagingMaxBytes) {
+          if (
+            opened.stat.size > stagingMaxBytes &&
+            !ctx.MediaRemoteHost &&
+            isManagedInboundMedia(media[entry.index]!) &&
+            !isManagedInboundPdf(media[entry.index]!)
+          ) {
+            if (!sandbox) {
+              uploadsInPlace.add(entry.index);
+              return;
+            }
+            const free = tryReadDiskSpace(effectiveWorkspaceDir)?.availableBytes;
+            if (free === undefined || opened.stat.size + UPLOAD_COPY_RESERVE_BYTES < free) {
+              maxBytes = opened.stat.size;
+            }
+          }
+          if (opened.stat.size > maxBytes) {
             throw new FsSafeError(
               "too-large",
-              `file exceeds limit of ${stagingMaxBytes} bytes (got ${opened.stat.size})`,
+              `file exceeds limit of ${maxBytes} bytes (got ${opened.stat.size})`,
             );
           }
           // Small inputs cost less to copy; reserve clone setup for bulk transfers.
@@ -263,7 +284,7 @@ async function stageSandboxMediaIntoWorkspace(
         await prepareDestination();
         await destination.root.copyIn(relativeDest, sourcePath, {
           clone,
-          maxBytes: stagingMaxBytes,
+          maxBytes,
           mkdir: false,
           overwrite: false,
           signal: abortSignal,
@@ -386,6 +407,9 @@ async function stageSandboxMediaIntoWorkspace(
       continue;
     }
 
+    if (uploadsInPlace.has(entry.index)) {
+      continue;
+    }
     const stagedPath = sandbox ? relativeDest : dest;
     staged.set(entry.index, stagedPath);
     const originalUrl = media[entry.index]?.url;
@@ -416,7 +440,8 @@ async function stageSandboxMediaIntoWorkspace(
       ({ index }) =>
         isManagedInboundMedia(media[index]!) &&
         !isManagedInboundPdf(media[index]!) &&
-        !staged.has(index),
+        !staged.has(index) &&
+        !uploadsInPlace.has(index),
     )
   ) {
     throw new Error(

@@ -1,4 +1,5 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
+import { CHAT_UPLOAD_MIME } from "../../../../src/shared/chat-upload.js";
 import { readOfflineStorageScope, type OfflineStorageClient } from "../../app/boot-record.ts";
 import { getSafeSessionStorage } from "../../local-storage.ts";
 import { generateUUID } from "../uuid.ts";
@@ -135,7 +136,10 @@ export async function readOutboxPayload(
         typeof entry.mimeType !== "string" ||
         (entry.origin !== undefined && entry.origin !== "paste" && entry.origin !== "file") ||
         (entry.fileName !== undefined && typeof entry.fileName !== "string") ||
-        (entry.sizeBytes !== undefined && entry.sizeBytes !== entry.blob.size)
+        // Fork (F113): a reference to an uploaded file carries the file's size.
+        (entry.mimeType !== CHAT_UPLOAD_MIME &&
+          entry.sizeBytes !== undefined &&
+          entry.sizeBytes !== entry.blob.size)
       ) {
         return { status: "failed", reason: "missing" };
       }

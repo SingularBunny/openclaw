@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, vi } from "vitest";
+import { CHAT_UPLOAD_MIME } from "../../../../src/shared/chat-upload.js";
 import type { ChatQueueItem } from "../../lib/chat/chat-types.ts";
 import * as payloadStore from "../../lib/chat/outbox-payload-store.runtime.ts";
 import { createStagedAttachment } from "./chat-delivery-attachments.test-support.ts";
@@ -92,4 +93,38 @@ it("copies a duplicated tab's attachment without pausing its original pending su
   });
   expect(result.update.attachmentPayload?.key).not.toBe(source.value.key);
   expect(result.update.attachmentPayload?.tabId).not.toBe("source-tab");
+});
+
+it("sends a queued reference to an uploaded file, whose size is the file's and not the reference's", async () => {
+  const host = makeChatHost({ requestHandlers: {} });
+  const item: ChatQueueItem = {
+    id: "uploaded-input",
+    text: "Look at the archive",
+    createdAt: 1,
+    sessionKey: "main",
+    attachments: [
+      {
+        id: "upload",
+        mimeType: CHAT_UPLOAD_MIME,
+        fileName: "backup.zip",
+        sizeBytes: 500_000_000,
+        dataUrl: `data:${CHAT_UPLOAD_MIME};base64,${btoa("backup---id.zip")}`,
+      },
+    ],
+  };
+  const stored = await prepareOutboxPayload(host, item);
+  if (stored.status !== "ready") {
+    throw new Error("The upload reference was not stored");
+  }
+  expect(await prepareOutboxPayload(host, { ...item, ...stored.update })).toMatchObject({
+    status: "ready",
+    update: {
+      attachments: [
+        {
+          sizeBytes: 500_000_000,
+          dataUrl: `data:${CHAT_UPLOAD_MIME};base64,${btoa("backup---id.zip")}`,
+        },
+      ],
+    },
+  });
 });
