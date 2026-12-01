@@ -567,6 +567,29 @@ describe("sidebar projection memo", () => {
     expect(row(automation.key)?.hasAttribute("data-catalog-session-key")).toBe(true);
   });
 
+  // Fork (F109): the Projects tree lists sessions from a catalog, past the regular list's filter.
+  it("leaves an ACP session bound to a chat out of catalog folders", async () => {
+    const chat = session("release");
+    const bound = session("acp:8ebf53d1-f81c-4bb3-b066-6926f1b00a7f", {
+      boundToSessionKey: chat.key,
+    });
+    const standalone = session("acp:0f6e0d43-7f39-4c55-9a4c-2c1d1d0e5c11");
+    const { sidebar, row } = await mount([chat, bound, standalone]);
+    sidebar.sessionData.sessionCatalogs = catalogPage(
+      [chat, bound, standalone].map((entry) => ({
+        threadId: `s:${entry.key}`,
+        sessionKey: entry.key,
+        name: entry.key,
+        customGroup: "Work",
+      })),
+    ).catalogs;
+    sidebar.invalidate();
+    await settleLitElement(sidebar);
+    expect(row(chat.key)?.hasAttribute("data-catalog-session-key")).toBe(true);
+    expect(row(standalone.key)?.hasAttribute("data-catalog-session-key")).toBe(true);
+    expect(row(bound.key)).toBeNull();
+  });
+
   it("re-arms snoozed visibility for the next deadline without a new list", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(10_000);

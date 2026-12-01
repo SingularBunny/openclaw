@@ -154,7 +154,10 @@ export function catalogErrorMessages(catalog: SessionCatalog): string[] {
 
 export type SidebarSessionCatalog = SessionCatalog & { visibleHosts: SessionCatalogHost[] };
 
-type SessionVisibilityRow = Pick<GatewaySessionRow, "key" | "archived" | "snoozedUntil">;
+type SessionVisibilityRow = Pick<
+  GatewaySessionRow,
+  "key" | "archived" | "snoozedUntil" | "boundToSessionKey"
+>;
 
 /** Section peers and rendering share the same owner-filtered catalogs and discovery failures. */
 export function projectSidebarSessionCatalogs(

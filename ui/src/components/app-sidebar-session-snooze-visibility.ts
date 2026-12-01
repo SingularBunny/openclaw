@@ -1,6 +1,7 @@
 import type { SessionsListResult } from "../api/types.ts";
 import type { ApplicationContext } from "../app/context.ts";
 import { sidebarShowsCronRow } from "../lib/sessions/automation-child-fork.ts";
+import { isChatBoundAcpSessionRow } from "../lib/sessions/bound-acp-session-fork.ts";
 import { projectSidebarArchiveVisibility } from "./app-sidebar-session-archive-visibility.ts";
 import { excludeSessionCatalogRows } from "./app-sidebar-session-catalog-state.ts";
 import { projectSidebarSessionCatalogs } from "./app-sidebar-session-catalogs.ts";
@@ -59,6 +60,8 @@ export function projectSidebarSnoozeCatalogs(
   const routeSessionKey = host.getRouteSessionKey();
   const isSessionHidden = (row: Parameters<typeof visibility.isSessionHidden>[0]) =>
     visibility.isSessionHidden(row) ||
+    // Fork (F109): an ACP session bound to a chat is not listed in a catalog folder either.
+    isChatBoundAcpSessionRow(row) ||
     (row.key !== routeSessionKey && !sidebarShowsCronRow(row, host.sessionsShowCron));
   return projectSidebarSessionCatalogs(
     visibleSidebarSessionCatalogs(host),
