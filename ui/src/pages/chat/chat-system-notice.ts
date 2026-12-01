@@ -203,7 +203,10 @@ export function projectChatSystemNotice(
       ...(pending ? {} : { systemEvent: "info" as const }),
       label: noticeKind ? t(noticeKind.labelKey, { plugin: pluginName ?? "" }) : t("common.system"),
       ...(noticeKind?.startsTurn === false ? {} : { startsTurn: true }),
-      ...(noticeKind?.collapsedBody ? { collapsedBody: true } : {}),
+      // Fork (N20): the usage-limit line says when the chat goes on, so it stays open.
+      ...(noticeKind?.collapsedBody && sourceTool !== "plugin:usage-limit"
+        ? { collapsedBody: true }
+        : {}),
       ...(noticeKind?.showTimestamp ? { showTimestamp: true } : {}),
       text,
       timestamp: message.timestamp,

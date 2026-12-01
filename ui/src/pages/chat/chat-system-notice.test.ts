@@ -187,6 +187,18 @@ describe("system notices through pending-to-history promotion", () => {
 });
 
 describe("plugin steering notices", () => {
+  it("keeps the usage-limit line open: it says when the chat goes on", () => {
+    const note = {
+      ...baseMessage,
+      content: "Usage limit almost used up. The chat goes on by itself after 09:41.",
+      provenance: { kind: "internal_system", sourceTool: "plugin:usage-limit" },
+      __openclaw: { ...baseMessage["__openclaw"], pluginSteering: { pluginId: "usage-limit" } },
+    };
+    const [notice] = render([note], []).filter((item) => item.kind === "notice");
+    expect(notice).toMatchObject({ text: note.content });
+    expect(notice).not.toHaveProperty("collapsedBody");
+  });
+
   it.each([
     [{ pluginId: "release-helper", pluginName: "Release Helper" }, "Release Helper"],
     [{ pluginId: "review-helper" }, "review-helper"],
