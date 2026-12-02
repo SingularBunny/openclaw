@@ -278,7 +278,11 @@ async function commitGitBackup(params: {
     await requireGit(
       params.repositoryPath,
       ["reset", "--quiet", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul"],
-      { input: params.paths.map((file) => `:(literal)${file}\0`).join("") },
+      {
+        input: params.paths.map((file) => `:(literal)${file}\0`).join(""),
+        // Fork (N22): the reset refreshes the index of the same artifacts as update-index.
+        timeoutMs: gitBackupContentTimeout(bytes),
+      },
     );
     return await requireGit(params.repositoryPath, ["rev-parse", "HEAD"]);
   } finally {
