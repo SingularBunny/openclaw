@@ -29,12 +29,24 @@ it.each(["/home/me/a.pdf", "media://inbound/b.docx", "~/c.mp3", "docs/d.bin"])(
   },
 );
 
+it("asks the Gateway for the folder of a file the agent sent", async () => {
+  const source =
+    "/api/chat/media/outgoing/agent%3Amain%3Amain/712d5ff1-6511-425c-a881-8822076235b7/full";
+  const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
+  vi.stubGlobal("fetch", fetchMock);
+  const view = mountSolid(() => (
+    <AttachmentLocationButton location={attachmentLocation(source, context)} class="btn" />
+  ));
+  flush();
+  fireEvent.click(view.getByRole("button", { name: "Open file location" }));
+  await waitForSolid(() => expect(fetchMock).toHaveBeenCalledOnce());
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  expect(String(url)).toBe(`${source}?reveal=1`);
+  expect(init.method).toBe("POST");
+});
+
 it("has no button for a web link or a file that lives elsewhere", () => {
-  for (const source of [
-    "https://example.com/a.pdf",
-    "data:text/plain,x",
-    "/api/chat/media/outgoing/1",
-  ]) {
+  for (const source of ["https://example.com/a.pdf", "data:text/plain,x"]) {
     expect(attachmentLocation(source, context)).toBeUndefined();
   }
 });

@@ -96,6 +96,10 @@ import {
   buildOutgoingVariantUrl,
   parseManagedOutgoingArtifactId,
 } from "./managed-outgoing-artifact-id.js";
+import {
+  isManagedOutgoingRevealRequest,
+  revealManagedOutgoingFile,
+} from "./managed-outgoing-reveal-fork.js";
 import { authorizeOperatorScopesForMethod } from "./method-scopes.js";
 import { prepareRemoteIngressSessionRead } from "./remote-ingress-session-read.js";
 import type { GatewayClient } from "./server-methods/types.js";
@@ -1212,7 +1216,9 @@ export async function handleManagedOutgoingMediaHttpRequest(
     sendStatus(res, 404, "not found");
     return true;
   };
-  if (req.method !== "GET" && req.method !== "HEAD") {
+  // Fork (F111): POST ?reveal=1 opens the folder that holds the file.
+  const isReveal = isManagedOutgoingRevealRequest(req, requestUrl) && match[3] === "full";
+  if (req.method !== "GET" && req.method !== "HEAD" && !isReveal) {
     sendMethodNotAllowed(res, "GET, HEAD");
     return true;
   }
@@ -1233,6 +1239,9 @@ export async function handleManagedOutgoingMediaHttpRequest(
     return respondNotFound();
   }
   const mediaTicket = requestUrl.searchParams.get("mediaTicket");
+  if (isReveal && mediaTicket) {
+    return respondNotFound();
+  }
   const clients = opts.clients ?? new Set<GatewayClient>();
   const selected = mediaTicket ? resolveArtifactDownloadGrant(clients, mediaTicket) : undefined;
   const canonicalPath = buildOutgoingVariantUrl(sessionKey, attachmentId, "full");
@@ -1324,6 +1333,14 @@ export async function handleManagedOutgoingMediaHttpRequest(
       record,
       stateDir,
       async (assertCurrent) => {
+        if (isReveal) {
+          const outcome = await revealManagedOutgoingFile(
+            resolveManagedImageOriginalPath(record),
+            assertCurrent,
+          );
+          sendJson(res, outcome.ok ? 200 : 409, outcome);
+          return true;
+        }
         const mediaKind = resolveManagedMediaKind(record.original.contentType);
         if (!mediaKind) {
           return respondNotFound();

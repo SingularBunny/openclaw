@@ -9,6 +9,7 @@ import { formatUiError } from "../../../lib/format-error.ts";
 import { t } from "../../../lib/reactive/i18n.ts";
 import { showToast } from "../../../lib/toast.ts";
 import { buildChatMediaFetchHeaders } from "./chat-media-playback.ts";
+import { isManagedOutgoingMediaSource } from "./chat-message-attachment-availability.ts";
 import {
   buildAssistantAttachmentUrl,
   isLocalAssistantAttachmentSource,
@@ -28,25 +29,37 @@ export function attachmentLocation(
   source: string | undefined,
   context: LocationContext,
 ): AttachmentLocation | undefined {
+  if (source && isManagedOutgoingMediaSource(source)) {
+    // A file the agent sent lives in the Gateway's outgoing media store; its own route opens it.
+    const url = new URL(source, window.location.origin);
+    // The owner's session opens the folder; a download ticket is not accepted for it.
+    url.searchParams.delete("mediaTicket");
+    url.searchParams.set("reveal", "1");
+    return () => requestReveal(`${url.pathname}${url.search}`, context);
+  }
   if (!source || !isLocalAssistantAttachmentSource(source)) {
     return undefined;
   }
-  return async () => {
+  return () => {
     const url = buildAssistantAttachmentUrl(source, context.resourceBasePath, null, context);
-    const headers = buildChatMediaFetchHeaders(context.authToken);
-    headers.set("Accept", "application/json");
-    const response = await fetchControlUiResource(`${url}&meta=1&reveal=1`, {
-      method: "POST",
-      headers,
-      credentials: "same-origin",
-    });
-    if (!response.ok) {
-      const reply = (await response.json().catch(() => null)) as { error?: unknown } | null;
-      throw new Error(
-        typeof reply?.error === "string" ? reply.error : t("chat.detailPanel.locationUnavailable"),
-      );
-    }
+    return requestReveal(`${url}&meta=1&reveal=1`, context);
   };
+}
+
+async function requestReveal(url: string, context: LocationContext): Promise<void> {
+  const headers = buildChatMediaFetchHeaders(context.authToken);
+  headers.set("Accept", "application/json");
+  const response = await fetchControlUiResource(url, {
+    method: "POST",
+    headers,
+    credentials: "same-origin",
+  });
+  if (!response.ok) {
+    const reply = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    throw new Error(
+      typeof reply?.error === "string" ? reply.error : t("chat.detailPanel.locationUnavailable"),
+    );
+  }
 }
 
 export function AttachmentLocationButton(props: { location?: AttachmentLocation; class: string }) {
