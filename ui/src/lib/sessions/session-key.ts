@@ -13,6 +13,7 @@ import {
   type ParsedAgentSessionKey,
 } from "@openclaw/session-url-contract";
 import type { GatewayHelloOk } from "../../api/gateway.ts";
+import { isForkedChatRow } from "./fork-pin-fork.ts";
 
 export { buildAgentMainSessionKey, DEFAULT_MAIN_KEY };
 export const DEFAULT_AGENT_ID = "main";
@@ -79,6 +80,8 @@ export function isPinnableUiSessionRow(row: {
   parentSessionKey?: string | null;
   spawnedBy?: string | null;
   sidebarRoot?: boolean;
+  forkSource?: { sessionKey: string } | null;
+  forkedFromParent?: boolean;
 }): boolean {
   if (isSubagentSessionKey(row.key)) {
     return false;
@@ -88,6 +91,9 @@ export function isPinnableUiSessionRow(row: {
   }
   if (normalizeOptionalString(row.spawnedBy)) {
     return false;
+  }
+  if (isForkedChatRow(row)) {
+    return true;
   }
   const parentSessionKey = normalizeOptionalString(row.parentSessionKey);
   if (!parentSessionKey) {

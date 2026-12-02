@@ -349,7 +349,10 @@ export function useSessionMenuEntries(
     return [];
   }
   const primary = (): MenuEntry[] => [
-    ...(!batch() && state.session.pinnable !== false && !state.session.isChild
+    // Fork: an explicitly pinnable child (a forked chat) keeps Pin.
+    ...(!batch() &&
+    (state.session.pinnable === true ||
+      (state.session.pinnable !== false && !state.session.isChild))
       ? [
           item({
             kind: "toggle-pin",
