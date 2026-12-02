@@ -6,6 +6,7 @@ import { ACP_TURN_TIMEOUT_DETAIL_CODE } from "../../acp/control-plane/manager.tu
 import { formatAcpErrorChain } from "../../acp/runtime/errors.js";
 import { resolveAcpToolTerminalOutcome } from "../../acp/tool-status.js";
 import { emitAgentAuditEvent, emitAgentEvent } from "../../infra/agent-events.js";
+import { emitAcpToolStreamResult, emitAcpToolStreamStart } from "./acp-tool-stream-fork.js";
 import { emitTrustedDiagnosticEvent } from "../../infra/diagnostic-events.js";
 import { PROXY_ENV_KEYS as ACP_PROXY_ENV_KEYS } from "../../infra/net/proxy-env.js";
 import { redactSensitiveText } from "../../logging/redact.js";
@@ -76,6 +77,9 @@ type ActiveAcpTool = AcpRunIdentity & {
   toolCallId: string;
   toolName: string;
   startedAt: number;
+  // Fork (F114): the chat tool-stream name, and whether the run stays out of the chat.
+  streamName?: string;
+  auditOnly?: boolean;
 };
 
 type AcpToolLifecycleTracker = {
@@ -172,6 +176,7 @@ function emitAcpToolExecutionEvent(
   params: AcpRunIdentity & {
     toolTracker: AcpToolLifecycleTracker;
     abortSignal?: AbortSignal;
+    auditOnly?: boolean;
     event: Extract<AcpRuntimeEvent, { type: "tool_call" }>;
   },
 ): void {
@@ -213,11 +218,24 @@ function emitAcpToolExecutionEvent(
         toolCallId,
         toolName,
         startedAt: now,
+        streamName: emitAcpToolStreamStart(
+          { ...acpRunIdentity(params), toolCallId, auditOnly: params.auditOnly },
+          event,
+        ),
+        ...(params.auditOnly ? { auditOnly: true } : {}),
       });
     }
   }
   if (!terminalOutcome) {
     return;
+  }
+  const opened = toolCallId ? params.toolTracker.active.get(toolCallId) : undefined;
+  if (toolCallId && opened?.streamName) {
+    emitAcpToolStreamResult(
+      { ...acpRunIdentity(params), toolCallId, auditOnly: opened.auditOnly },
+      opened.streamName,
+      terminalOutcome !== "completed",
+    );
   }
   const terminalReason = resolveAcpToolTerminalReason(
     params.abortSignal,
@@ -270,6 +288,9 @@ function finalizeAcpToolsForRun(
       errorCategory: terminalReason === "cancelled" ? "aborted" : "acp_tool_incomplete",
       terminalReason,
     });
+    if (activeTool.streamName) {
+      emitAcpToolStreamResult(activeTool, activeTool.streamName, true);
+    }
   }
   toolTracker.active.clear();
   toolTracker.terminalToolCallIds.clear();
