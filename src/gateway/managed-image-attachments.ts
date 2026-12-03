@@ -97,6 +97,7 @@ import {
   parseManagedOutgoingArtifactId,
 } from "./managed-outgoing-artifact-id.js";
 import {
+  authorizeManagedOutgoingReveal,
   isManagedOutgoingRevealRequest,
   revealManagedOutgoingFile,
 } from "./managed-outgoing-reveal-fork.js";
@@ -1274,7 +1275,13 @@ export async function handleManagedOutgoingMediaHttpRequest(
     }
   };
   let assertRequestCurrent: (() => void) | undefined;
-  if (!selected) {
+  if (isReveal) {
+    const assertRevealCurrent = await authorizeManagedOutgoingReveal(req, res, opts);
+    if (!assertRevealCurrent) {
+      return true;
+    }
+    assertRequestCurrent = assertRevealCurrent;
+  } else if (!selected) {
     const requestAuth = await authorizeGatewayHttpRequestOrReply({
       ...opts,
       req,

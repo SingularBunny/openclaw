@@ -16,6 +16,11 @@ const mocks = vi.hoisted(() => ({
   owner: vi.fn(),
   messages: vi.fn(),
   execOpenPath: vi.fn(async () => {}),
+  controlUiAuth: vi.fn(),
+}));
+vi.mock("./http-auth-utils.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./http-auth-utils.js")>()),
+  authorizeControlUiReadRequestOrReply: mocks.controlUiAuth,
 }));
 vi.mock("../config/config.js", () => ({ getRuntimeConfig: mocks.config }));
 vi.mock("./http-utils.js", () => ({
@@ -65,9 +70,18 @@ describe("open file location of a file the agent sent", () => {
         __openclaw: { id: "msg-1" },
       },
     ]);
-    mocks.authorize.mockResolvedValue({ assertCurrent: () => {} });
-    mocks.scopes.mockReturnValue(options.owner ? ["operator.admin"] : ["operator.read"]);
-    mocks.owner.mockReturnValue(options.owner);
+    // The browser holds no shared secret: the shared-secret route would answer 401 on its own.
+    mocks.authorize.mockImplementation(async ({ res }: { res: { statusCode: number } }) => {
+      res.statusCode = 401;
+      return null;
+    });
+    // Its paired device is authorized the way the Control UI reads assistant media.
+    mocks.controlUiAuth.mockResolvedValue({
+      authMethod: "device-token",
+      operatorScopes: options.owner ? ["operator.admin"] : ["operator.read"],
+      assertCurrent: () => {},
+      hasCurrentClientAuthority: () => true,
+    });
     const { res, end } = makeMockHttpResponse();
     res.req.url = `${url}?${options.query ?? "reveal=1"}`;
     res.req.method = "POST";
@@ -78,7 +92,7 @@ describe("open file location of a file the agent sent", () => {
     return { handled, res, body: String(end.mock.calls[0]?.[0] ?? ""), originalPath };
   }
 
-  it("opens the folder that holds the file for the owner", async () => {
+  it("opens the folder for the owner's browser, which has no shared secret", async () => {
     const { handled, res, body, originalPath } = await reveal({ owner: true });
     expect(handled).toBe(true);
     expect(res.statusCode).toBe(200);
