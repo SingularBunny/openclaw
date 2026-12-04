@@ -21,6 +21,8 @@ export type ManagedImageRecord = {
     height: number | null;
     sizeBytes: number | null;
     filename: string | null;
+    /** Fork (F111): absolute path of the agent's own file, to reveal its real folder. */
+    sourcePath?: string;
   };
 };
 

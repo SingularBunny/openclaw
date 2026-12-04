@@ -1,23 +1,48 @@
+import fs from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-// Fork (F111): "open file location" of a file the agent sent. It lives in the Gateway's store of
-// outgoing media; the folder is opened on the Gateway host for the owner, never through a ticket.
+// Fork (F111): "open file location" of a file the agent sent. It opens the folder where the agent
+// saved the file; only when that path is gone does it fall back to the Gateway's outgoing media
+// store. The folder is opened on the Gateway host for the owner, never through a ticket.
 import path from "node:path";
 import { authorizeControlUiReadRequestOrReply } from "./http-auth-utils.js";
 import { sendJson } from "./http-common.js";
 import type { GatewayHttpRequestAuthOptions } from "./http-request-authority.js";
+import type { ManagedImageRecord } from "./managed-image-record-store.types.js";
 import { execOpenPath, resolveOpenPathCommand } from "./server-methods/open-path.js";
 
 export function isManagedOutgoingRevealRequest(req: IncomingMessage, url: URL): boolean {
   return req.method === "POST" && url.searchParams.get("reveal") === "1";
 }
 
+/**
+ * The folder to reveal for an agent-sent file: the folder of the agent's own source file when it
+ * still exists, otherwise the folder of the Gateway's stored copy (hashed name) as a fallback.
+ */
+export async function resolveManagedOutgoingRevealFolder(
+  record: ManagedImageRecord,
+  storePath: string,
+): Promise<string> {
+  const sourcePath = record.original.sourcePath;
+  if (sourcePath && path.isAbsolute(sourcePath)) {
+    try {
+      await fs.stat(sourcePath);
+      return path.dirname(sourcePath);
+    } catch {
+      // The agent's file moved or was deleted; fall back to the store copy below.
+    }
+  }
+  return path.dirname(storePath);
+}
+
 export async function revealManagedOutgoingFile(
-  filePath: string,
+  record: ManagedImageRecord,
+  storePath: string,
   assertCurrent?: () => void,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     assertCurrent?.();
-    await execOpenPath(resolveOpenPathCommand(path.dirname(filePath)));
+    const folder = await resolveManagedOutgoingRevealFolder(record, storePath);
+    await execOpenPath(resolveOpenPathCommand(folder));
     return { ok: true };
   } catch {
     return { ok: false, error: "The folder of this file could not be opened." };

@@ -1100,6 +1100,11 @@ export async function createManagedOutgoingMediaBlocks(params: {
               mediaKind === "image" ? undefined : label,
               savedOriginalContentType,
             ),
+            // Fork (F111): the agent's own file, so "open file location" reveals its real folder
+            // rather than the Gateway's outgoing media store. Absent for generated/inline media.
+            ...(localMediaPath && path.isAbsolute(localMediaPath)
+              ? { sourcePath: localMediaPath }
+              : {}),
           },
         };
         let playback: "native" | "transcode" | undefined;
@@ -1342,6 +1347,7 @@ export async function handleManagedOutgoingMediaHttpRequest(
       async (assertCurrent) => {
         if (isReveal) {
           const outcome = await revealManagedOutgoingFile(
+            record,
             resolveManagedImageOriginalPath(record),
             assertCurrent,
           );
