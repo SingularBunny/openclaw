@@ -22,6 +22,8 @@ export type CliBackgroundTaskRow = {
   status: "running" | "completed" | "failed" | "stopped";
   startedAt?: number;
   endedAt?: number;
+  /** Fork: the subagent's current tool, from its latest `tool_use`. */
+  currentActivity?: string;
 };
 
 /** Fork (F33): Claude CLI background agents and tasks of the visible run. */

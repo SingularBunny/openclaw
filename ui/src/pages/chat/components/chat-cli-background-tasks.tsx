@@ -52,6 +52,13 @@ function TaskRow(props: { task: CliBackgroundTaskRow; onStop?: CliBackgroundTask
         {name()}
       </span>
       <span class="chat-cli-tasks__type">{formatCliBackgroundTaskType(props.task)}</span>
+      <Show when={props.task.status === "running" && props.task.currentActivity}>
+        {(activity) => (
+          <span class="chat-cli-tasks__activity" title={activity()}>
+            {t("chat.backgroundTasks.currentActivity", { tool: activity() })}
+          </span>
+        )}
+      </Show>
       <Show when={props.task.startedAt}>
         {(startedAt) => (
           <ElapsedTime
@@ -89,6 +96,9 @@ export function CliBackgroundTasks(props: {
 }) {
   const label = () => formatCliBackgroundTasksLabel(props.status);
   const tasks = () => props.status?.tasks ?? [];
+  // Fork: while work is live, show each agent and its current step by default —
+  // like Claude Code — rather than hiding the rows behind a collapsed summary.
+  const anyRunning = () => tasks().some((task) => task.status === "running");
   return (
     <Show when={label()}>
       {(text) => (
@@ -96,7 +106,7 @@ export function CliBackgroundTasks(props: {
           when={tasks().length > 0}
           fallback={<span class="chat-working-indicator__background-tasks">{text()}</span>}
         >
-          <details class="chat-cli-tasks">
+          <details class="chat-cli-tasks" open={anyRunning()}>
             <summary class="chat-working-indicator__background-tasks chat-cli-tasks__summary">
               {text()}
             </summary>

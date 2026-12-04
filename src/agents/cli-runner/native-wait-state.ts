@@ -155,7 +155,31 @@ export type CliBackgroundTaskRow = CliBackgroundTask & {
   /** Host time the task was first seen. */
   startedAt: number;
   endedAt?: number;
+  /** Fork: the subagent's current tool, from its latest `tool_use`. */
+  currentActivity?: string;
 };
+
+/**
+ * The name of the tool a subagent record starts. A subagent's records carry
+ * `parent_tool_use_id` set to the background task they belong to; the latest
+ * `tool_use` in such a record is what that subagent is doing now.
+ */
+function readSubagentToolName(record: Record<string, unknown>): string | undefined {
+  if (record.type !== "assistant" || typeof record.parent_tool_use_id !== "string") {
+    return undefined;
+  }
+  const message = isRecord(record.message) ? record.message : undefined;
+  if (!message || !Array.isArray(message.content)) {
+    return undefined;
+  }
+  let name: string | undefined;
+  for (const block of message.content) {
+    if (isRecord(block) && block.type === "tool_use" && typeof block.name === "string") {
+      name = block.name.trim() || name;
+    }
+  }
+  return name;
+}
 
 export type CliBackgroundTasksState = Omit<CliBackgroundTasksSnapshot, "tasks"> & {
   /** Running tasks first, then those that ended while others still run. */
@@ -184,6 +208,7 @@ export function createCliNativeWaitObserver(
   let waiting = false;
   const startedAt = new Map<string, number>();
   const endStatus = new Map<string, CliBackgroundTaskStatus>();
+  const currentActivity = new Map<string, string>();
   let ended: CliBackgroundTaskRow[] = [];
   const firstSeen = (taskId: string) => {
     let at = startedAt.get(taskId);
@@ -197,11 +222,15 @@ export function createCliNativeWaitObserver(
     if (!snapshot) {
       return;
     }
-    const running = snapshot.tasks.map((task): CliBackgroundTaskRow => ({
-      ...task,
-      status: "running",
-      startedAt: firstSeen(task.taskId),
-    }));
+    const running = snapshot.tasks.map((task): CliBackgroundTaskRow => {
+      const activity = currentActivity.get(task.taskId);
+      return {
+        ...task,
+        status: "running",
+        startedAt: firstSeen(task.taskId),
+        ...(activity ? { currentActivity: activity } : {}),
+      };
+    });
     try {
       onBackgroundTasksChange?.({
         ...snapshot,
@@ -227,6 +256,7 @@ export function createCliNativeWaitObserver(
       });
       startedAt.delete(task.taskId);
       endStatus.delete(task.taskId);
+      currentActivity.delete(task.taskId);
     }
     ended = ended.slice(0, MAX_ENDED_TASK_ROWS);
   };
@@ -234,6 +264,13 @@ export function createCliNativeWaitObserver(
     modelRequestGraceMs: modelRequestWait.graceMs,
     observe(record: Record<string, unknown>) {
       modelRequestWait.observe(record);
+      const toolName = readSubagentToolName(record);
+      if (toolName && typeof record.parent_tool_use_id === "string") {
+        currentActivity.set(record.parent_tool_use_id, toolName);
+        if ((snapshot?.count ?? 0) > 0) {
+          report();
+        }
+      }
       if (record.type === "system" && typeof record.task_id === "string") {
         if (record.subtype === "task_started") {
           firstSeen(record.task_id);
@@ -277,6 +314,7 @@ export function createCliNativeWaitObserver(
       if ((snapshot?.count ?? 0) > 0) {
         snapshot = { count: 0, agents: 0, tasks: [] };
         ended = [];
+        currentActivity.clear();
         waiting = false;
         report();
       }

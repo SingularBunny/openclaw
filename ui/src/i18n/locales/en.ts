@@ -1608,6 +1608,7 @@ const startupEnglish = {
       waitingTasks: "Waiting for {count} background tasks to finish",
       waitingTaskOne: "Waiting for 1 background task to finish",
       listLabel: "Background tasks",
+      currentActivity: "now: {tool}",
       status: {
         running: "Running",
         completed: "Completed",

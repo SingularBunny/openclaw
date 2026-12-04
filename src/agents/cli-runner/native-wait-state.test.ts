@@ -104,6 +104,38 @@ describe("Claude CLI background task rows", () => {
     tasks,
   });
 
+  const subagentToolUse = (parentTaskId: string, name: string) => ({
+    type: "assistant",
+    parent_tool_use_id: parentTaskId,
+    message: { content: [{ type: "tool_use", id: `${name}-1`, name, input: {} }] },
+  });
+
+  it("shows each subagent's current tool on its task row", () => {
+    const states: CliBackgroundTasksState[] = [];
+    const observer = createCliNativeWaitObserver(
+      {},
+      (state) => states.push(state),
+      () => 1_000,
+    );
+    observer.observe(
+      changed([
+        { task_id: "a", task_type: "local_agent", subagent_type: "general-purpose" },
+        { task_id: "b", task_type: "local_agent", subagent_type: "general-purpose" },
+      ]),
+    );
+    // A subagent tool_use carries parent_tool_use_id = its task id.
+    observer.observe(subagentToolUse("a", "Grep"));
+    expect(states.at(-1)?.tasks).toMatchObject([
+      { taskId: "a", currentActivity: "Grep" },
+      { taskId: "b" },
+    ]);
+    expect(states.at(-1)?.tasks[1]).not.toHaveProperty("currentActivity");
+
+    // The row follows the subagent to its next tool.
+    observer.observe(subagentToolUse("a", "Edit"));
+    expect(states.at(-1)?.tasks[0]).toMatchObject({ taskId: "a", currentActivity: "Edit" });
+  });
+
   it("lists each task with its type, start time and final status", () => {
     let clock = 1_000;
     const states: CliBackgroundTasksState[] = [];

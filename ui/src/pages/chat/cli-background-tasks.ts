@@ -43,6 +43,7 @@ export function readCliBackgroundTaskRows(value: unknown): CliBackgroundTaskRow[
     }
     const description = readString(task.description, 200);
     const subagentType = readString(task.subagentType, 80);
+    const currentActivity = readString(task.currentActivity, 80);
     const startedAt = readTime(task.startedAt);
     const endedAt = readTime(task.endedAt);
     rows.push({
@@ -51,6 +52,7 @@ export function readCliBackgroundTaskRows(value: unknown): CliBackgroundTaskRow[
       status: readTaskStatus(task.status),
       ...(description ? { description } : {}),
       ...(subagentType ? { subagentType } : {}),
+      ...(currentActivity ? { currentActivity } : {}),
       ...(startedAt ? { startedAt } : {}),
       ...(endedAt ? { endedAt } : {}),
     });

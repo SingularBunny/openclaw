@@ -97,4 +97,29 @@ describe("Claude CLI background tasks line", () => {
       formatCliBackgroundTaskType({ taskId: "w", taskType: "local_workflow", status: "running" }),
     ).toBe("workflow");
   });
+
+  it("keeps each subagent's current tool on its row", () => {
+    const host = createHost({ chatRunId: "run-1" });
+    handleAgentEvent(
+      host,
+      agentEvent("run-1", 1, "background_tasks", {
+        count: 1,
+        agents: 1,
+        tasks: [
+          {
+            taskId: "a1",
+            taskType: "local_agent",
+            subagentType: "general-purpose",
+            status: "running",
+            startedAt: 10,
+            currentActivity: "Grep",
+          },
+        ],
+      }),
+    );
+    expect(host.cliBackgroundTasks?.tasks?.[0]).toMatchObject({
+      taskId: "a1",
+      currentActivity: "Grep",
+    });
+  });
 });
