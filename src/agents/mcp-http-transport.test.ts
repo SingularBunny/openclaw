@@ -181,6 +181,41 @@ describe("OpenClaw MCP HTTP lifecycle adapters", () => {
     }
   });
 
+  it("resolves a request whose SSE response stays open after the result event", async () => {
+    // A spec-deviating Streamable HTTP server (observed with api.zenmoney.app)
+    // delivers the JSON-RPC response as an SSE event but never closes the POST
+    // stream afterwards. The client must resolve on the response event, not wait
+    // for a stream close that never arrives.
+    const toolsResult = { tools: [{ name: "demo", inputSchema: { type: "object" } }] };
+    const fetchMock = initializedFetch({
+      onGet: () => new Response(null, { status: 405 }),
+      onPost: (message) => {
+        if (message.method === "tools/list") {
+          const event = new TextEncoder().encode(
+            `event: message\ndata: ${JSON.stringify({
+              jsonrpc: "2.0",
+              id: message.id,
+              result: toolsResult,
+            })}\n\n`,
+          );
+          return sseResponse(makeStallingStream([event]));
+        }
+        return new Response(null, { status: 202 });
+      },
+    });
+    const transport = new OpenClawStreamableHTTPClientTransport(new URL("http://mcp.invalid/mcp"), {
+      fetch: fetchMock,
+    });
+    const client = new Client({ name: "test", version: "1" });
+
+    try {
+      await client.connect(transport);
+      await expect(settlesWithin(client.listTools(), 1_000)).resolves.toBe(true);
+    } finally {
+      await disposeMcpClient({ client, transport, transportType: "streamable-http" });
+    }
+  });
+
   it.each([true])(
     "rejects an oversized SSE message before parsing (multiline=%s)",
     async (multiline) => {
