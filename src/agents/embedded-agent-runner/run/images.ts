@@ -240,9 +240,12 @@ async function loadMediaFromRef(
 
     options.signal?.throwIfAborted();
     return media;
-  } catch {
+  } catch (error) {
     options.signal?.throwIfAborted();
-    log.warn(`${label}: failed to load`);
+    // F117: surface the concrete reason (e.g. out-of-root path) instead of a bare
+    // "failed to load" that hides which allowlist or file check rejected the media.
+    const detail = error instanceof Error ? error.message : String(error);
+    log.warn(`${label}: failed to load: ${detail}`);
     return null;
   }
 }

@@ -118,6 +118,58 @@ describe("prepareCliPromptImagePayload prompt references", () => {
     }
   });
 
+  it("hydrates a staged attachment under the run workspace when the agent memory workspace differs from the run cwd", async () => {
+    // Repro F117: inbound staging copies the upload under the run cwd and rewrites the
+    // fact to {path:<cwd>, workspaceDir:<cwd>, staged:true}. Media roots scoped only to the
+    // agent's configured (memory) workspace then reject that path as outside an allowed root.
+    const stateDir = tempDirs.make("openclaw-cli-staged-cwd-");
+    const memoryWorkspace = path.join(stateDir, "memory-home");
+    const runCwd = path.join(stateDir, "run-cwd");
+    const stagedImage = path.join(
+      runCwd,
+      "media",
+      "inbound",
+      "openclaw-staged-7c0f",
+      "input-photo.png",
+    );
+    const image = createSolidPngBuffer(1, 1, { r: 0, g: 0, b: 255 });
+    await writePng(stagedImage, image);
+    const envSnapshot = captureEnv(["OPENCLAW_STATE_DIR"]);
+    setTestEnvValue("OPENCLAW_STATE_DIR", stateDir);
+    const config = {
+      agents: { entries: { gawain: { workspace: memoryWorkspace } } },
+    };
+    const media = [
+      { path: stagedImage, contentType: "image/png", staged: true, workspaceDir: runCwd },
+    ];
+
+    try {
+      // Bug: roots scoped to the agent memory workspace exclude the run cwd where staging wrote.
+      await expect(
+        prepareCliPromptImagePayload({
+          backend: { command: "claude", input: "stdin" },
+          prompt: "describe the attachment",
+          workspaceDir: runCwd,
+          localRoots: getAgentScopedMediaLocalRoots(config, "gawain"),
+          media,
+        }),
+      ).rejects.toThrow("failed to hydrate 1 structured image attachment");
+
+      // Fix: passing the run workspace as sessionWorkspaceDir admits the staged file.
+      const prepared = await prepareCliPromptImagePayload({
+        backend: { command: "claude", input: "stdin" },
+        prompt: "describe the attachment",
+        workspaceDir: runCwd,
+        localRoots: getAgentScopedMediaLocalRoots(config, "gawain", runCwd),
+        media,
+      });
+      expect(prepared.imagePaths).toHaveLength(1);
+      await expect(fs.readFile(prepared.imagePaths?.[0] ?? "")).resolves.toEqual(image);
+    } finally {
+      envSnapshot.restore();
+    }
+  });
+
   it("dedupes repeated refs and skips failed loads before sanitizing", async () => {
     const workspaceDir = imageWorkspace();
     const imagePath = path.join(workspaceDir, "a.png");

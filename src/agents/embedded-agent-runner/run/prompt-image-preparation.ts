@@ -58,9 +58,12 @@ export async function prepareEmbeddedAttemptPromptExecution(input: {
     get localRoots() {
       return input.effectiveFsWorkspaceOnly
         ? undefined
-        : (localRoots ??= getAgentScopedMediaLocalRoots(
+        : // F117: admit the run workspace (where inbound staging wrote the copy), not only
+          // the agent's configured memory workspace, or staged attachments read as out-of-root.
+          (localRoots ??= getAgentScopedMediaLocalRoots(
             attempt.config ?? {},
             input.mediaOwnerAgentId,
+            input.effectiveWorkspace,
           ));
     },
     sandbox:

@@ -198,7 +198,13 @@ export async function executePreparedCliRun(
         prompt,
         imagePrompt: params.imagePrompt,
         workspaceDir: context.workspaceDir,
-        localRoots: getAgentScopedMediaLocalRoots(params.config ?? {}, params.agentId),
+        // F117: admit the run workspace (where inbound staging wrote the copy), not only
+        // the agent's configured memory workspace, or staged attachments read as out-of-root.
+        localRoots: getAgentScopedMediaLocalRoots(
+          params.config ?? {},
+          params.agentId,
+          context.workspaceDir,
+        ),
         images: params.images,
         imageOrder: params.imageOrder,
         mediaImageLayout: params.mediaImageLayout,
