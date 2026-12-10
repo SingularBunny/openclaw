@@ -32,6 +32,11 @@ export const LEGACY_MEMORY_LIGHT_DREAMING_EVENT_TEXT = "__openclaw_memory_core_l
 export const LEGACY_MEMORY_REM_DREAMING_CRON_NAME = "Memory REM Dreaming";
 export const LEGACY_MEMORY_REM_DREAMING_CRON_TAG = "[managed-by=memory-core.dreaming.rem]";
 export const LEGACY_MEMORY_REM_DREAMING_EVENT_TEXT = "__openclaw_memory_core_rem_sleep__";
+// N24: quarterly knowledge-review phase. Unlike light/deep/rem (host-prepared promotion runs),
+// its system event drives an agent turn that restructures the chat's own notes by the kb-review protocol.
+export const MEMORY_SEASON_REVIEW_CRON_NAME = "Memory Season Review";
+export const MEMORY_SEASON_REVIEW_CRON_TAG = "[managed-by=memory-core.season-review]";
+export const MEMORY_SEASON_REVIEW_EVENT_TEXT = "__openclaw_memory_core_season_review__";
 const DEFAULT_MEMORY_DEEP_DREAMING_LIMIT = 10;
 // Deterministic calibration scores 3-day/3-query durable facts at 0.750-0.756,
 // versus repeated filler at 0.489-0.549 and high-relevance one-offs at 0.529-0.606.
@@ -203,7 +208,7 @@ type MemoryRemDreamingConfig = {
   execution: MemoryDreamingExecutionConfig;
 };
 
-export type MemoryDreamingPhaseName = "light" | "deep" | "rem";
+export type MemoryDreamingPhaseName = "light" | "deep" | "rem" | "season";
 
 type MemoryDreamingConfig = {
   enabled: boolean;
@@ -435,7 +440,7 @@ export function resolveMemoryDreamingConfig(params: {
   };
 }
 
-function resolveMemoryDreamingPhaseConfig<T extends MemoryDreamingPhaseName>(
+function resolveMemoryDreamingPhaseConfig<T extends keyof MemoryDreamingConfig["phases"]>(
   resolved: MemoryDreamingConfig,
   phase: T,
 ) {

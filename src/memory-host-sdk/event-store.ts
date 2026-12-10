@@ -103,7 +103,7 @@ const memoryHostEventRecordSchema = z.discriminatedUnion("type", [
     type: z.literal("memory.dream.completed"),
     timestamp: z.string(),
     storageTruncated: z.unknown().optional(),
-    phase: z.enum(["light", "deep", "rem"]),
+    phase: z.enum(["light", "deep", "rem", "season"]),
     outcome: z.enum(["completed", "failed"]).optional(),
     error: z.string().optional(),
     inlinePath: z.string().optional(),

@@ -19,6 +19,8 @@ export type SeasonReviewTriggerMode = "and" | "or";
 
 export type MemorySeasonReviewConfig = {
   enabled: boolean;
+  /** Cron cadence of the managed trigger (quarterly by default). */
+  frequency: string;
   /** Minimum days since the last review before the cadence factor is satisfied. */
   minIntervalDays: number;
   /** Minimum notes added/changed since the last review before the volume factor is satisfied. */
@@ -32,8 +34,12 @@ export type MemorySeasonReviewConfig = {
   archiveDir: string;
 };
 
+/** Cron cadence (04:00 on the 1st of every third month) — the managed cron that fires the phase. */
+export const DEFAULT_SEASON_REVIEW_FREQUENCY = "0 4 1 */3 *";
+
 export const DEFAULT_SEASON_REVIEW_CONFIG: MemorySeasonReviewConfig = {
   enabled: true,
+  frequency: DEFAULT_SEASON_REVIEW_FREQUENCY,
   minIntervalDays: 90,
   minNewNotes: 25,
   triggerMode: "and",
@@ -41,9 +47,6 @@ export const DEFAULT_SEASON_REVIEW_CONFIG: MemorySeasonReviewConfig = {
   noteTypes: ["project", "reference", "feedback", "user"],
   archiveDir: "archive",
 };
-
-/** Cron cadence (04:00 on the 1st of every third month) — the managed cron that fires the phase. */
-export const DEFAULT_SEASON_REVIEW_FREQUENCY = "0 4 1 */3 *";
 
 type SeasonReviewConfigPatch = Partial<MemorySeasonReviewConfig>;
 
@@ -56,6 +59,7 @@ export function resolveSeasonReviewConfig(
   }
   return {
     enabled: patch.enabled ?? DEFAULT_SEASON_REVIEW_CONFIG.enabled,
+    frequency: patch.frequency ?? DEFAULT_SEASON_REVIEW_CONFIG.frequency,
     minIntervalDays: patch.minIntervalDays ?? DEFAULT_SEASON_REVIEW_CONFIG.minIntervalDays,
     minNewNotes: patch.minNewNotes ?? DEFAULT_SEASON_REVIEW_CONFIG.minNewNotes,
     triggerMode: patch.triggerMode ?? DEFAULT_SEASON_REVIEW_CONFIG.triggerMode,
@@ -105,8 +109,11 @@ export function parseSeasonReviewConfig(raw: unknown): MemorySeasonReviewConfig 
   const noteTypes = asNonEmptyStringArray(r.noteTypes);
   const archiveDir =
     typeof r.archiveDir === "string" && r.archiveDir.trim() ? r.archiveDir.trim() : undefined;
+  const frequency =
+    typeof r.frequency === "string" && r.frequency.trim() ? r.frequency.trim() : undefined;
   return resolveSeasonReviewConfig({
     ...(enabled !== undefined ? { enabled } : {}),
+    ...(frequency ? { frequency } : {}),
     ...(minIntervalDays !== undefined ? { minIntervalDays } : {}),
     ...(minNewNotes !== undefined ? { minNewNotes } : {}),
     ...(triggerMode ? { triggerMode } : {}),

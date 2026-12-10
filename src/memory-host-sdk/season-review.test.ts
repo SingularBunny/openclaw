@@ -15,6 +15,7 @@ describe("resolveSeasonReviewConfig", () => {
   it("defaults: enabled, quarterly interval, ask autonomy, both-factor trigger, configurable types", () => {
     const c = resolveSeasonReviewConfig(undefined);
     expect(c.enabled).toBe(true);
+    expect(c.frequency).toBe("0 4 1 */3 *");
     expect(c.minIntervalDays).toBe(90);
     expect(c.minNewNotes).toBe(25);
     expect(c.triggerMode).toBe("and");
@@ -51,8 +52,10 @@ describe("parseSeasonReviewConfig (raw plugin config → typed)", () => {
       autonomy: "auto",
       noteTypes: ["project", "incident", "  ", 7],
       archiveDir: " retired ",
+      frequency: "0 5 1 */3 *",
     });
     expect(c.enabled).toBe(false);
+    expect(c.frequency).toBe("0 5 1 */3 *");
     expect(c.minIntervalDays).toBe(30);
     expect(c.minNewNotes).toBe(40); // numeric string coerced
     expect(c.triggerMode).toBe("or");
