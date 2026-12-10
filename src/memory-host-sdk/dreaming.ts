@@ -18,7 +18,11 @@ import {
 } from "../agents/agent-scope.js";
 import { resolveWorkspaceStateIdentity } from "../agents/workspace-state-identity.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { type MemorySeasonReviewConfig, parseSeasonReviewConfig } from "./season-review.js";
+import {
+  applySeasonReviewEnvOverrides,
+  type MemorySeasonReviewConfig,
+  parseSeasonReviewConfig,
+} from "./season-review.js";
 
 export const DEFAULT_MEMORY_DREAMING_FREQUENCY = "0 3 * * *";
 export const DEFAULT_MEMORY_DREAMING_PLUGIN_ID = "memory-core";
@@ -373,7 +377,10 @@ export function resolveMemoryDreamingConfig(params: {
 
   return {
     enabled: parseBoolean(dreaming?.enabled) ?? true,
-    seasonReview: parseSeasonReviewConfig(dreaming?.seasonReview),
+    seasonReview: applySeasonReviewEnvOverrides(
+      parseSeasonReviewConfig(dreaming?.seasonReview),
+      process.env,
+    ),
     frequency,
     ...(timezone ? { timezone } : {}),
     verboseLogging: parseBoolean(dreaming?.verboseLogging) ?? false,

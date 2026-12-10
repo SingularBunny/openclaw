@@ -151,6 +151,30 @@ export function buildSeasonReviewProtocol(config: MemorySeasonReviewConfig): str
   ].join("\n");
 }
 
+/**
+ * Applies owner-build env overrides over a resolved config. A fork preset (installer) sets these so
+ * the owner's build runs autonomously while the public default stays "ask":
+ *   OPENCLAW_SEASON_REVIEW_AUTONOMY = ask | auto
+ *   OPENCLAW_SEASON_REVIEW_ENABLED  = true | false
+ */
+export function applySeasonReviewEnvOverrides(
+  config: MemorySeasonReviewConfig,
+  env: NodeJS.ProcessEnv,
+): MemorySeasonReviewConfig {
+  const autonomyRaw = env.OPENCLAW_SEASON_REVIEW_AUTONOMY?.trim();
+  const autonomy: SeasonReviewAutonomy | undefined =
+    autonomyRaw === "auto" ? "auto" : autonomyRaw === "ask" ? "ask" : undefined;
+  const enabled = asBool(env.OPENCLAW_SEASON_REVIEW_ENABLED?.trim());
+  if (autonomy === undefined && enabled === undefined) {
+    return config;
+  }
+  return {
+    ...config,
+    ...(autonomy ? { autonomy } : {}),
+    ...(enabled !== undefined ? { enabled } : {}),
+  };
+}
+
 export type SeasonReviewState = {
   /** Epoch ms of the last completed review; undefined means never reviewed. */
   lastReviewAt?: number;

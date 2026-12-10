@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveMemoryDreamingConfig } from "./dreaming.js";
 import {
+  applySeasonReviewEnvOverrides,
   buildSeasonReviewProtocol,
   DEFAULT_SEASON_REVIEW_CONFIG,
   parseSeasonReviewConfig,
@@ -94,6 +95,31 @@ describe("resolveMemoryDreamingConfig wires seasonReview", () => {
     expect(d.seasonReview.autonomy).toBe("auto");
     expect(d.seasonReview.minNewNotes).toBe(10);
     expect(d.seasonReview.triggerMode).toBe("and"); // untouched default
+  });
+});
+
+describe("applySeasonReviewEnvOverrides (owner-build preset)", () => {
+  it("no relevant env → config unchanged", () => {
+    expect(applySeasonReviewEnvOverrides(DEFAULT_SEASON_REVIEW_CONFIG, {})).toEqual(
+      DEFAULT_SEASON_REVIEW_CONFIG,
+    );
+  });
+
+  it("OPENCLAW_SEASON_REVIEW_AUTONOMY=auto makes the owner build autonomous", () => {
+    const c = applySeasonReviewEnvOverrides(DEFAULT_SEASON_REVIEW_CONFIG, {
+      OPENCLAW_SEASON_REVIEW_AUTONOMY: "auto",
+    });
+    expect(c.autonomy).toBe("auto");
+    expect(c.minNewNotes).toBe(DEFAULT_SEASON_REVIEW_CONFIG.minNewNotes); // others untouched
+  });
+
+  it("OPENCLAW_SEASON_REVIEW_ENABLED=false disables; invalid autonomy ignored", () => {
+    const c = applySeasonReviewEnvOverrides(DEFAULT_SEASON_REVIEW_CONFIG, {
+      OPENCLAW_SEASON_REVIEW_ENABLED: "false",
+      OPENCLAW_SEASON_REVIEW_AUTONOMY: "bogus",
+    });
+    expect(c.enabled).toBe(false);
+    expect(c.autonomy).toBe("ask"); // invalid ignored → default
   });
 });
 
