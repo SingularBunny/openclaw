@@ -117,6 +117,13 @@ describe("Gateway core reload policy", () => {
     },
   );
 
+  it("hot-applies managed proxy changes without a Gateway restart (F110)", () => {
+    for (const path of ["proxy.enabled", "proxy.proxyUrl", "proxy.loopbackMode"]) {
+      const plan = buildGatewayReloadPlan([path]);
+      expect(plan.restartGateway, path).toBe(false);
+    }
+  });
+
   it.each([
     { change: "allow", mode: "noop" },
     { change: "remove-policy", mode: "noop" },

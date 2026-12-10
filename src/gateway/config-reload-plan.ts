@@ -296,6 +296,9 @@ const DEFAULT_RELOAD_POLICIES: ReloadPolicy[] = [
     replaceChannelPlugins: true,
   },
   { prefixes: ["gateway", "discovery", "database"], kind: "restart" },
+  // Fork (F110): managed proxy changes apply to the live Gateway without a restart; the dispatcher
+  // re-install happens in commitGatewayConfigWrite, and process.env is refreshed for new CLI spawns.
+  { prefixes: ["proxy"], kind: "hot" },
 ];
 
 let cachedCatalog:

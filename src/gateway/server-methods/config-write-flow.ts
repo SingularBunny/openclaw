@@ -27,6 +27,7 @@ import { scheduleGatewayRestart } from "../../infra/restart.js";
 import { getCurrentPluginMetadataSnapshot } from "../../plugins/current-plugin-metadata-snapshot.js";
 import { captureGatewayRootWorkAdmissionContinuationScope } from "../../process/gateway-work-admission.js";
 import { getActiveSecretsRuntimeSnapshotState } from "../../secrets/runtime-state.js";
+import { logWarn } from "../../logger.js";
 import { isRecord } from "../../utils.js";
 import { resolveGatewayAuth } from "../auth.js";
 import { buildGatewayReloadPlan, isNoopGatewayReloadPlan } from "../config-reload-plan.js";
@@ -321,6 +322,21 @@ export async function commitGatewayConfigWrite(params: {
     ),
     afterWrite: { mode: "auto" },
   });
+  // F110: a proxy change applies to the live Gateway's outbound dispatcher without a restart.
+  // The runtime application already refreshed process.env (so new CLI spawns pick up the new
+  // proxy); re-installing the managed dispatcher here covers the Gateway's own outbound traffic.
+  if (
+    result.nextConfig &&
+    !isDeepStrictEqual(previousRuntimeConfig?.proxy, result.nextConfig.proxy)
+  ) {
+    try {
+      const { reapplyManagedProxy } = await import("../../infra/net/proxy/proxy-lifecycle.js");
+      await reapplyManagedProxy(result.nextConfig.proxy);
+    } catch (err) {
+      // The config already persisted; a failed hot re-apply leaves the prior routing until restart.
+      logWarn(`proxy: hot re-apply after config write failed: ${String(err)}`);
+    }
+  }
   const billingRouteWarnings = await collectConfigWriteBillingRouteWarnings({
     before: params.snapshot.sourceConfig,
     after: params.nextConfig,
