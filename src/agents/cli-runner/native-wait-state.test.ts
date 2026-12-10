@@ -104,9 +104,12 @@ describe("Claude CLI background task rows", () => {
     tasks,
   });
 
-  const subagentToolUse = (parentTaskId: string, name: string) => ({
+  const subagentToolUse = (taskId: string, name: string) => ({
     type: "assistant",
-    parent_tool_use_id: parentTaskId,
+    // The subagent's task_id arrives as agent_id; parent_tool_use_id is the launching
+    // tool_use id, a different value. The row keys off agent_id (U34).
+    agent_id: taskId,
+    parent_tool_use_id: `toolu_${taskId}`,
     message: { content: [{ type: "tool_use", id: `${name}-1`, name, input: {} }] },
   });
 
@@ -123,7 +126,8 @@ describe("Claude CLI background task rows", () => {
         { task_id: "b", task_type: "local_agent", subagent_type: "general-purpose" },
       ]),
     );
-    // A subagent tool_use carries parent_tool_use_id = its task id.
+    // A subagent tool_use carries agent_id = its task id (parent_tool_use_id is the
+    // launching tool_use, a different value).
     observer.observe(subagentToolUse("a", "Grep"));
     expect(states.at(-1)?.tasks).toMatchObject([
       { taskId: "a", currentActivity: "Grep" },

@@ -160,12 +160,13 @@ export type CliBackgroundTaskRow = CliBackgroundTask & {
 };
 
 /**
- * The name of the tool a subagent record starts. A subagent's records carry
- * `parent_tool_use_id` set to the background task they belong to; the latest
- * `tool_use` in such a record is what that subagent is doing now.
+ * The name of the tool a subagent record starts. A subagent's assistant records carry
+ * `agent_id` set to the `task_id` of the background task they belong to (not
+ * `parent_tool_use_id`, which is the launching tool_use id and does not match a task row);
+ * the latest `tool_use` in such a record is what that subagent is doing now.
  */
 function readSubagentToolName(record: Record<string, unknown>): string | undefined {
-  if (record.type !== "assistant" || typeof record.parent_tool_use_id !== "string") {
+  if (record.type !== "assistant" || typeof record.agent_id !== "string") {
     return undefined;
   }
   const message = isRecord(record.message) ? record.message : undefined;
@@ -265,8 +266,8 @@ export function createCliNativeWaitObserver(
     observe(record: Record<string, unknown>) {
       modelRequestWait.observe(record);
       const toolName = readSubagentToolName(record);
-      if (toolName && typeof record.parent_tool_use_id === "string") {
-        currentActivity.set(record.parent_tool_use_id, toolName);
+      if (toolName && typeof record.agent_id === "string") {
+        currentActivity.set(record.agent_id, toolName);
         if ((snapshot?.count ?? 0) > 0) {
           report();
         }
