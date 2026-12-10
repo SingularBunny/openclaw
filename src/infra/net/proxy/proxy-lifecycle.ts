@@ -92,6 +92,9 @@ type ProxyEnvKey = (typeof ALL_PROXY_ENV_KEYS)[number];
 type ProxyEnvSnapshot = Record<ProxyEnvKey, string | undefined>;
 
 let proxylineHandle: ProxylineHandle | null = null;
+// F110: the managed proxy handle currently installed, so proxy changes re-apply at runtime
+// (stop the active one, start the new one) without restarting the Gateway.
+let activeManagedProxyHandle: ProxyHandle | null = null;
 const MANAGED_PROXY_UNDICI_OPTIONS = Object.freeze({
   allowH2: false,
 }) satisfies ProxylineUndiciOptions;
@@ -264,7 +267,8 @@ export async function startProxy(config: ProxyConfig | undefined): Promise<Proxy
     `proxy: routing process HTTP traffic through external proxy ${redactProxyUrlForLog(proxyUrl)}`,
   );
 
-  return createProxyHandle(proxyUrl, registration, lifecycleBaseEnvSnapshot);
+  activeManagedProxyHandle = createProxyHandle(proxyUrl, registration, lifecycleBaseEnvSnapshot);
+  return activeManagedProxyHandle;
 }
 
 /** Stops a managed proxy handle if one was started. */
@@ -273,6 +277,31 @@ export async function stopProxy(handle: ProxyHandle | null): Promise<void> {
     return;
   }
   await handle.stop();
+  if (handle === activeManagedProxyHandle) {
+    activeManagedProxyHandle = null;
+  }
+}
+
+/** F110: the managed proxy handle currently installed, or null when proxy routing is off. */
+export function getActiveManagedProxyHandle(): ProxyHandle | null {
+  return activeManagedProxyHandle;
+}
+
+/** F110: stop whatever managed proxy is currently active, without a Gateway restart. */
+export async function stopActiveManagedProxy(): Promise<void> {
+  await stopProxy(activeManagedProxyHandle);
+}
+
+/**
+ * F110: re-apply proxy config at runtime — stop the active proxy, start the new one — without
+ * restarting the Gateway. Returns the new handle (null when the new config disables routing).
+ * In-flight requests already dispatched are not interrupted; new requests use the new routing.
+ */
+export async function reapplyManagedProxy(
+  config: ProxyConfig | undefined,
+): Promise<ProxyHandle | null> {
+  await stopActiveManagedProxy();
+  return startProxy(config);
 }
 
 function isLoopbackProxyUrl(value: string): boolean {
