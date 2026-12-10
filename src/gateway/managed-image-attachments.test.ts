@@ -780,12 +780,14 @@ describe("createManagedOutgoingImageBlocks", () => {
     ).toEqual([
       {
         url: "/tmp/a.json",
+        sourcePath: "/tmp/a.json",
         filename: "a.json",
         mimeType: "application/json",
         trustedLocal: false,
       },
       {
         url: "/tmp/b.json",
+        sourcePath: "/tmp/b.json",
         filename: "b.json",
         mimeType: "application/json",
         trustedLocal: true,

@@ -926,6 +926,14 @@ export async function createManagedOutgoingMediaBlocks(params: {
       const fallbackLabel = `Generated ${dataUrlKind ?? "media"} ${index + 1}`;
       const isDataUrl = trimmedMediaUrl.startsWith("data:");
       const localMediaPath = isDataUrl ? undefined : resolveLocalMediaPath(mediaUrl);
+      // F116: prefer the agent's real file path carried on the item (from the reply attachment's
+      // path/filePath); the url-derived localMediaPath is null for a file the agent attached by path.
+      const agentSourcePath =
+        item.sourcePath && path.isAbsolute(item.sourcePath)
+          ? item.sourcePath
+          : localMediaPath && path.isAbsolute(localMediaPath)
+            ? localMediaPath
+            : undefined;
       const label = isDataUrl
         ? fallbackLabel
         : item.filename?.trim() || deriveAltText(localMediaPath ?? mediaUrl, index);
@@ -1100,11 +1108,9 @@ export async function createManagedOutgoingMediaBlocks(params: {
               mediaKind === "image" ? undefined : label,
               savedOriginalContentType,
             ),
-            // Fork (F111): the agent's own file, so "open file location" reveals its real folder
+            // Fork (F111/F116): the agent's own file, so "open file location" reveals its real folder
             // rather than the Gateway's outgoing media store. Absent for generated/inline media.
-            ...(localMediaPath && path.isAbsolute(localMediaPath)
-              ? { sourcePath: localMediaPath }
-              : {}),
+            ...(agentSourcePath ? { sourcePath: agentSourcePath } : {}),
           },
         };
         let playback: "native" | "transcode" | undefined;

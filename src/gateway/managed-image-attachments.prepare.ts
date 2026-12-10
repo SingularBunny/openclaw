@@ -12,6 +12,9 @@ export type PreparedOutgoingMedia = {
   durationMs?: number;
   width?: number;
   height?: number;
+  /** F116: the agent's own local file path (from the reply attachment), so "open file location"
+   * reveals the real folder the agent sent from rather than the Gateway's outgoing media store. */
+  sourcePath?: string;
 };
 
 export function toRecordFilename(
@@ -51,9 +54,17 @@ export function prepareOutgoingMediaFromReplyPayload(
     }
     seen.add(key);
     const attachment = metadataByUrl.get(key) ?? entry.attachment;
+    // F116: the agent's real file path lives in the attachment's path/filePath, not in the url
+    // (which is a media:// or http reference). Carry it so the record can reveal the source folder.
+    const agentPath = (attachment?.path ?? attachment?.filePath)?.trim();
+    const sourcePath =
+      agentPath && !agentPath.startsWith("media://") && !/^[a-z][a-z0-9+.-]*:\/\//iu.test(agentPath)
+        ? agentPath
+        : undefined;
     return [
       {
         url: entry.url,
+        ...(sourcePath ? { sourcePath } : {}),
         ...(attachment?.name ? { filename: attachment.name } : {}),
         ...(attachment?.mimeType ? { mimeType: attachment.mimeType } : {}),
         trustedLocal: attachment?.trustedLocalMedia ?? payload.trustedLocalMedia === true,
