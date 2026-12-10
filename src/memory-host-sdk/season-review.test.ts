@@ -1,0 +1,93 @@
+/** Season (quarterly) knowledge-review trigger gate: cadence + new-note count, configurable. */
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_SEASON_REVIEW_CONFIG,
+  resolveSeasonReviewConfig,
+  shouldRunSeasonReview,
+} from "./season-review.js";
+
+const DAY = 24 * 60 * 60 * 1000;
+const now = Date.UTC(2026, 11, 10);
+
+describe("resolveSeasonReviewConfig", () => {
+  it("defaults: enabled, quarterly interval, ask autonomy, both-factor trigger, configurable types", () => {
+    const c = resolveSeasonReviewConfig(undefined);
+    expect(c.enabled).toBe(true);
+    expect(c.minIntervalDays).toBe(90);
+    expect(c.minNewNotes).toBe(25);
+    expect(c.triggerMode).toBe("and");
+    expect(c.autonomy).toBe("ask");
+    expect(c.noteTypes).toEqual(["project", "reference", "feedback", "user"]);
+    expect(c.archiveDir).toBe("archive");
+  });
+
+  it("owner overrides merge over defaults (e.g. autonomous build, extra type)", () => {
+    const c = resolveSeasonReviewConfig({
+      autonomy: "auto",
+      noteTypes: ["project", "reference", "feedback", "user", "incident"],
+      minNewNotes: 40,
+    });
+    expect(c.autonomy).toBe("auto");
+    expect(c.minNewNotes).toBe(40);
+    expect(c.noteTypes).toContain("incident");
+    expect(c.minIntervalDays).toBe(90); // untouched default
+  });
+});
+
+describe("shouldRunSeasonReview", () => {
+  const cfg = DEFAULT_SEASON_REVIEW_CONFIG; // and: quarter AND >=25 notes
+
+  it("never reviewed + enough notes → runs", () => {
+    const r = shouldRunSeasonReview({ lastReviewAt: undefined, newNoteCount: 30 }, cfg, now);
+    expect(r.run).toBe(true);
+  });
+
+  it("and-mode: a quarter passed but too few notes → does not run", () => {
+    const r = shouldRunSeasonReview(
+      { lastReviewAt: now - 120 * DAY, newNoteCount: 5 },
+      cfg,
+      now,
+    );
+    expect(r.run).toBe(false);
+    expect(r.reason).toMatch(/note/i);
+  });
+
+  it("and-mode: enough notes but within the quarter → does not run", () => {
+    const r = shouldRunSeasonReview(
+      { lastReviewAt: now - 30 * DAY, newNoteCount: 100 },
+      cfg,
+      now,
+    );
+    expect(r.run).toBe(false);
+    expect(r.reason).toMatch(/interval|quarter|day/i);
+  });
+
+  it("and-mode: quarter passed AND enough notes → runs", () => {
+    const r = shouldRunSeasonReview(
+      { lastReviewAt: now - 100 * DAY, newNoteCount: 30 },
+      cfg,
+      now,
+    );
+    expect(r.run).toBe(true);
+  });
+
+  it("or-mode: either factor alone triggers", () => {
+    const or = resolveSeasonReviewConfig({ triggerMode: "or" });
+    expect(
+      shouldRunSeasonReview({ lastReviewAt: now - 100 * DAY, newNoteCount: 1 }, or, now).run,
+    ).toBe(true);
+    expect(
+      shouldRunSeasonReview({ lastReviewAt: now - 1 * DAY, newNoteCount: 999 }, or, now).run,
+    ).toBe(true);
+    expect(
+      shouldRunSeasonReview({ lastReviewAt: now - 1 * DAY, newNoteCount: 1 }, or, now).run,
+    ).toBe(false);
+  });
+
+  it("disabled config never runs", () => {
+    const off = resolveSeasonReviewConfig({ enabled: false });
+    expect(
+      shouldRunSeasonReview({ lastReviewAt: undefined, newNoteCount: 999 }, off, now).run,
+    ).toBe(false);
+  });
+});
