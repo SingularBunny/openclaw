@@ -10,6 +10,10 @@ import {
   MANAGED_MEMORY_DREAMING_CRON_NAME,
   MANAGED_MEMORY_DREAMING_CRON_TAG,
   MEMORY_DREAMING_SYSTEM_EVENT_TEXT,
+  MEMORY_SEASON_REVIEW_CRON_NAME,
+  MEMORY_SEASON_REVIEW_CRON_TAG,
+  buildSeasonReviewProtocol,
+  type MemorySeasonReviewConfig,
   type resolveMemoryDeepDreamingConfig,
 } from "openclaw/plugin-sdk/memory-core-host-status";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
@@ -17,7 +21,10 @@ import {
   normalizeLowercaseStringOrEmpty,
   normalizeOptionalString,
 } from "openclaw/plugin-sdk/string-coerce-runtime";
-import { MANAGED_DREAMING_DECLARATION_KEY } from "./dreaming-cron-contract.js";
+import {
+  MANAGED_DREAMING_DECLARATION_KEY,
+  MANAGED_SEASON_DECLARATION_KEY,
+} from "./dreaming-cron-contract.js";
 import { formatErrorMessage } from "./dreaming-shared.js";
 import { classifyDreamingCronJob } from "./migration/dreaming-cron-classifier.js";
 
@@ -268,5 +275,106 @@ export async function reconcileShortTermDreamingCronJob(params: {
 
   await cron.update(primary.id, patch);
   params.logger.info("memory-core: updated managed dreaming cron job.");
+  return { status: "updated", removed };
+}
+
+// N24: the season-review cron. Brand-new (no legacy migration baggage), so its reconciliation is a
+// plain declarationKey lookup. Its payload is an agentTurn carrying the kb-review protocol; the
+// system-event text differs from the dreaming sweep, so the promotion handler never intercepts it
+// and it reaches the agent as an ordinary turn that restructures the chat's own notes.
+function buildManagedSeasonReviewCronJob(
+  config: MemorySeasonReviewConfig,
+  timezone?: string,
+): ManagedCronJobCreate {
+  return {
+    declarationKey: MANAGED_SEASON_DECLARATION_KEY,
+    name: MEMORY_SEASON_REVIEW_CRON_NAME,
+    description: `${MEMORY_SEASON_REVIEW_CRON_TAG} Seasonal knowledge review (type+domain taxonomy, dedupe, split, archive; trigger ~${config.minIntervalDays}d ${config.triggerMode} ${config.minNewNotes} notes, autonomy=${config.autonomy}).`,
+    enabled: true,
+    schedule: {
+      kind: "cron",
+      expr: config.frequency,
+      ...(timezone ? { tz: timezone } : {}),
+    },
+    sessionTarget: "isolated",
+    wakeMode: "now",
+    payload: {
+      kind: "agentTurn",
+      message: buildSeasonReviewProtocol(config),
+      lightContext: false,
+    },
+    delivery: {
+      mode: "none",
+    },
+  };
+}
+
+export async function reconcileManagedSeasonReviewCronJob(params: {
+  cron: CronServiceLike | null;
+  config: MemorySeasonReviewConfig;
+  timezone?: string;
+  logger: Logger;
+}): Promise<ReconcileResult> {
+  const { cron, config } = params;
+  if (!cron) {
+    return { status: "unavailable", removed: 0 };
+  }
+  const all = await cron.list({ includeDisabled: true });
+  const managed = all.filter(
+    (job) => normalizeOptionalString(job.declarationKey) === MANAGED_SEASON_DECLARATION_KEY,
+  );
+  const removeJobs = async (jobs: ManagedCronJobLike[], action: string): Promise<number> => {
+    let removed = 0;
+    for (const job of jobs) {
+      try {
+        const result = await cron.remove(job.id);
+        if (result.removed === true) {
+          removed += 1;
+        }
+      } catch (err) {
+        params.logger.warn(
+          `memory-core: failed to ${action} managed season review cron job ${job.id}: ${formatErrorMessage(err)}`,
+        );
+      }
+    }
+    return removed;
+  };
+
+  if (!config.enabled) {
+    const removed = await removeJobs(managed, "remove");
+    if (removed > 0) {
+      params.logger.info(`memory-core: removed ${removed} managed season review cron job(s).`);
+    }
+    return { status: "disabled", removed };
+  }
+
+  const desired = buildManagedSeasonReviewCronJob(config, params.timezone);
+  const primary = managed[0];
+  if (!primary) {
+    try {
+      await cron.add(desired);
+    } catch (error) {
+      if (extractErrorCode(error) === "AGENT_SELECTION_REQUIRED") {
+        return { status: "owner-required", removed: 0 };
+      }
+      throw error;
+    }
+    params.logger.info("memory-core: created managed season review cron job.");
+    return { status: "added", removed: 0 };
+  }
+
+  const duplicates = managed.filter((job) => job.id !== primary.id);
+  const removed = await removeJobs(duplicates, "prune duplicate");
+
+  const patch = buildManagedDreamingPatch(primary, desired);
+  if (!patch) {
+    if (removed > 0) {
+      params.logger.info("memory-core: pruned duplicate managed season review cron jobs.");
+    }
+    return { status: "noop", removed };
+  }
+
+  await cron.update(primary.id, patch);
+  params.logger.info("memory-core: updated managed season review cron job.");
   return { status: "updated", removed };
 }

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveMemoryDreamingConfig } from "./dreaming.js";
 import {
+  buildSeasonReviewProtocol,
   DEFAULT_SEASON_REVIEW_CONFIG,
   parseSeasonReviewConfig,
   resolveSeasonReviewConfig,
@@ -93,6 +94,26 @@ describe("resolveMemoryDreamingConfig wires seasonReview", () => {
     expect(d.seasonReview.autonomy).toBe("auto");
     expect(d.seasonReview.minNewNotes).toBe(10);
     expect(d.seasonReview.triggerMode).toBe("and"); // untouched default
+  });
+});
+
+describe("buildSeasonReviewProtocol", () => {
+  it("encodes the decided invariants: type+domain, archive-not-delete, journal, N gate, autonomy", () => {
+    const p = buildSeasonReviewProtocol(DEFAULT_SEASON_REVIEW_CONFIG);
+    expect(p).toMatch(/type and domain/i);
+    expect(p).toContain("project, reference, feedback, user"); // configured types
+    expect(p).toMatch(/Never delete a note/i); // archive, never delete
+    expect(p).toMatch(/review-journal/);
+    expect(p).toContain(String(DEFAULT_SEASON_REVIEW_CONFIG.minNewNotes)); // N gate
+    expect(p).toMatch(/wait for the owner's confirmation/i); // default autonomy = ask
+  });
+
+  it("switches to autonomous wording when autonomy=auto and reflects custom types", () => {
+    const p = buildSeasonReviewProtocol(
+      resolveSeasonReviewConfig({ autonomy: "auto", noteTypes: ["project", "incident"] }),
+    );
+    expect(p).toMatch(/do not ask for confirmation/i);
+    expect(p).toContain("project, incident");
   });
 });
 

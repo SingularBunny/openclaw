@@ -20,6 +20,7 @@ const PHASE_TITLES: Record<MemoryDreamingPhaseName, string> = {
   light: "Light Sleep",
   rem: "REM Sleep",
   deep: "Deep Sleep",
+  season: "Season Review",
 };
 
 function resolveDailyMemoryPath(workspaceDir: string, epochMs: number, timezone?: string): string {

@@ -123,6 +123,34 @@ export function parseSeasonReviewConfig(raw: unknown): MemorySeasonReviewConfig 
   });
 }
 
+/**
+ * The kb-review protocol delivered to the agent as the season-review turn prompt. The season cron
+ * carries a system-event text distinct from the dreaming sweep, so it is not intercepted by the
+ * promotion handler and reaches the agent as an ordinary turn that restructures its own notes.
+ */
+export function buildSeasonReviewProtocol(config: MemorySeasonReviewConfig): string {
+  const types = config.noteTypes.join(", ");
+  const mode =
+    config.autonomy === "auto"
+      ? "Autonomy: perform the restructuring yourself and do not ask for confirmation."
+      : "Autonomy: propose the restructuring plan and wait for the owner's confirmation before changing any file.";
+  return [
+    "Seasonal knowledge review of your own memory notes (kb-review protocol).",
+    "",
+    `1. Inventory every note under your memory directory. If fewer than ${config.minNewNotes} notes were added or changed since the last review (see the review journal), write a one-line journal entry "skipped: too few changes" and stop.`,
+    "2. Merge duplicates: notes stating the same fact collapse into one; keep the clearest and remove the rest.",
+    "3. Split over-general notes: a note holding more than one idea, or a title covering more than one topic, becomes several atomic notes — one idea each.",
+    `4. Lay notes out by type and domain: group into subfolders by metadata type (${types}) and by domain; set each note's frontmatter 'reviewed' to today's date and 'owner-agent' to yourself.`,
+    "5. Rebuild the MEMORY.md index so every note is listed once at its new location.",
+    `6. Archive the stale: move outdated notes into '${config.archiveDir}/'. Never delete a note.`,
+    "7. Reclaim your own notes from the shared memory into your directory; leave only genuinely shared notes behind.",
+    "8. Write a journal entry under 'memory/review-journal/' recording what you merged, split, moved and archived, with today's date.",
+    "",
+    mode,
+    "Touch only your own notes. Do not change other agents' notes.",
+  ].join("\n");
+}
+
 export type SeasonReviewState = {
   /** Epoch ms of the last completed review; undefined means never reviewed. */
   lastReviewAt?: number;

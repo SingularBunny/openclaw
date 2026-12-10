@@ -31,7 +31,16 @@ export {
   MANAGED_MEMORY_DREAMING_CRON_NAME,
   MANAGED_MEMORY_DREAMING_CRON_TAG,
   MEMORY_DREAMING_SYSTEM_EVENT_TEXT,
+  MEMORY_SEASON_REVIEW_CRON_NAME,
+  MEMORY_SEASON_REVIEW_CRON_TAG,
+  MEMORY_SEASON_REVIEW_EVENT_TEXT,
 } from "../memory-host-sdk/dreaming.js";
+export {
+  buildSeasonReviewProtocol,
+  DEFAULT_SEASON_REVIEW_CONFIG,
+  resolveSeasonReviewConfig,
+} from "../memory-host-sdk/season-review.js";
+export type { MemorySeasonReviewConfig } from "../memory-host-sdk/season-review.js";
 export type {
   DreamingArtifactsAuditIssue,
   DreamingArtifactsAuditSummary,

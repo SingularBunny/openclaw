@@ -3,6 +3,7 @@ import { resolveMemoryDreamingPluginConfig } from "openclaw/plugin-sdk/memory-co
 import {
   MEMORY_DREAMING_SYSTEM_EVENT_TEXT as DREAMING_SYSTEM_EVENT_TEXT,
   resolveMemoryDeepDreamingConfig,
+  resolveMemoryDreamingConfig,
   resolveMemoryDreamingWorkspaces,
 } from "openclaw/plugin-sdk/memory-core-host-status";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
@@ -11,7 +12,11 @@ import {
   normalizeOptionalString,
   uniqueStrings,
 } from "openclaw/plugin-sdk/string-coerce-runtime";
-import { type CronServiceLike, reconcileShortTermDreamingCronJob } from "./dreaming-cron.js";
+import {
+  type CronServiceLike,
+  reconcileManagedSeasonReviewCronJob,
+  reconcileShortTermDreamingCronJob,
+} from "./dreaming-cron.js";
 import { appendFailedDreamingEvent } from "./dreaming-events.js";
 import type { DreamNarrativeRequest, NarrativePhaseData } from "./dreaming-narrative.js";
 import {
@@ -424,6 +429,22 @@ export function registerShortTermPromotionDreaming(api: OpenClawPluginApi): void
       );
     }
     missingOwnerWarningEmitted = missingOwner;
+
+    // N24: the quarterly season-review cron rides the same reconciliation cadence but has its own
+    // enabled flag and declarationKey, so it converges independently of the dreaming promotion cron.
+    const fullDreamingConfig = resolveMemoryDreamingConfig({ pluginConfig, cfg: startupCfg });
+    try {
+      await reconcileManagedSeasonReviewCronJob({
+        cron,
+        config: fullDreamingConfig.seasonReview,
+        timezone: fullDreamingConfig.timezone,
+        logger: api.logger,
+      });
+    } catch (err) {
+      api.logger.error(
+        `memory-core: season review cron reconcile failed: ${formatErrorMessage(err)}`,
+      );
+    }
   };
 
   const startRuntimeCronReconcileTimer = (): void => {
