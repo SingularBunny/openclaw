@@ -1,7 +1,9 @@
 /** Season (quarterly) knowledge-review trigger gate: cadence + new-note count, configurable. */
 import { describe, expect, it } from "vitest";
+import { resolveMemoryDreamingConfig } from "./dreaming.js";
 import {
   DEFAULT_SEASON_REVIEW_CONFIG,
+  parseSeasonReviewConfig,
   resolveSeasonReviewConfig,
   shouldRunSeasonReview,
 } from "./season-review.js";
@@ -31,6 +33,63 @@ describe("resolveSeasonReviewConfig", () => {
     expect(c.minNewNotes).toBe(40);
     expect(c.noteTypes).toContain("incident");
     expect(c.minIntervalDays).toBe(90); // untouched default
+  });
+});
+
+describe("parseSeasonReviewConfig (raw plugin config → typed)", () => {
+  it("absent or non-object → defaults", () => {
+    expect(parseSeasonReviewConfig(undefined)).toEqual(DEFAULT_SEASON_REVIEW_CONFIG);
+    expect(parseSeasonReviewConfig("nope")).toEqual(DEFAULT_SEASON_REVIEW_CONFIG);
+  });
+
+  it("coerces and merges valid fields over defaults", () => {
+    const c = parseSeasonReviewConfig({
+      enabled: false,
+      minIntervalDays: 30,
+      minNewNotes: "40",
+      triggerMode: "or",
+      autonomy: "auto",
+      noteTypes: ["project", "incident", "  ", 7],
+      archiveDir: " retired ",
+    });
+    expect(c.enabled).toBe(false);
+    expect(c.minIntervalDays).toBe(30);
+    expect(c.minNewNotes).toBe(40); // numeric string coerced
+    expect(c.triggerMode).toBe("or");
+    expect(c.autonomy).toBe("auto");
+    expect(c.noteTypes).toEqual(["project", "incident"]); // blanks and non-strings dropped
+    expect(c.archiveDir).toBe("retired"); // trimmed
+  });
+
+  it("ignores invalid values, falling back to defaults", () => {
+    const c = parseSeasonReviewConfig({
+      minNewNotes: -5,
+      minIntervalDays: "abc",
+      triggerMode: "maybe",
+      autonomy: "sometimes",
+      noteTypes: [],
+    });
+    expect(c.minNewNotes).toBe(DEFAULT_SEASON_REVIEW_CONFIG.minNewNotes);
+    expect(c.minIntervalDays).toBe(DEFAULT_SEASON_REVIEW_CONFIG.minIntervalDays);
+    expect(c.triggerMode).toBe(DEFAULT_SEASON_REVIEW_CONFIG.triggerMode);
+    expect(c.autonomy).toBe(DEFAULT_SEASON_REVIEW_CONFIG.autonomy);
+    expect(c.noteTypes).toEqual(DEFAULT_SEASON_REVIEW_CONFIG.noteTypes);
+  });
+});
+
+describe("resolveMemoryDreamingConfig wires seasonReview", () => {
+  it("defaults seasonReview when dreaming config omits it", () => {
+    const d = resolveMemoryDreamingConfig({ pluginConfig: {} });
+    expect(d.seasonReview).toEqual(DEFAULT_SEASON_REVIEW_CONFIG);
+  });
+
+  it("reads dreaming.seasonReview overrides (e.g. owner build autonomous)", () => {
+    const d = resolveMemoryDreamingConfig({
+      pluginConfig: { dreaming: { seasonReview: { autonomy: "auto", minNewNotes: 10 } } },
+    });
+    expect(d.seasonReview.autonomy).toBe("auto");
+    expect(d.seasonReview.minNewNotes).toBe(10);
+    expect(d.seasonReview.triggerMode).toBe("and"); // untouched default
   });
 });
 

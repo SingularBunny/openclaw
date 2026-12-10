@@ -65,6 +65,57 @@ export function resolveSeasonReviewConfig(
   };
 }
 
+function asRecord(v: unknown): Record<string, unknown> | undefined {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+}
+
+function asBool(v: unknown): boolean | undefined {
+  if (typeof v === "boolean") return v;
+  if (v === "true") return true;
+  if (v === "false") return false;
+  return undefined;
+}
+
+function asPositiveInt(v: unknown): number | undefined {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : Number.NaN;
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
+function asNonEmptyStringArray(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v
+    .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+    .map((s) => s.trim());
+  return out.length ? out : undefined;
+}
+
+/** Parses a raw plugin-config record (dreaming.seasonReview) into a typed config, merged over defaults. */
+export function parseSeasonReviewConfig(raw: unknown): MemorySeasonReviewConfig {
+  const r = asRecord(raw);
+  if (!r) {
+    return resolveSeasonReviewConfig(undefined);
+  }
+  const enabled = asBool(r.enabled);
+  const minIntervalDays = asPositiveInt(r.minIntervalDays);
+  const minNewNotes = asPositiveInt(r.minNewNotes);
+  const triggerMode: SeasonReviewTriggerMode | undefined =
+    r.triggerMode === "or" ? "or" : r.triggerMode === "and" ? "and" : undefined;
+  const autonomy: SeasonReviewAutonomy | undefined =
+    r.autonomy === "auto" ? "auto" : r.autonomy === "ask" ? "ask" : undefined;
+  const noteTypes = asNonEmptyStringArray(r.noteTypes);
+  const archiveDir =
+    typeof r.archiveDir === "string" && r.archiveDir.trim() ? r.archiveDir.trim() : undefined;
+  return resolveSeasonReviewConfig({
+    ...(enabled !== undefined ? { enabled } : {}),
+    ...(minIntervalDays !== undefined ? { minIntervalDays } : {}),
+    ...(minNewNotes !== undefined ? { minNewNotes } : {}),
+    ...(triggerMode ? { triggerMode } : {}),
+    ...(autonomy ? { autonomy } : {}),
+    ...(noteTypes ? { noteTypes } : {}),
+    ...(archiveDir ? { archiveDir } : {}),
+  });
+}
+
 export type SeasonReviewState = {
   /** Epoch ms of the last completed review; undefined means never reviewed. */
   lastReviewAt?: number;
