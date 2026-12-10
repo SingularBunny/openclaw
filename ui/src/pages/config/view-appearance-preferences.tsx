@@ -21,6 +21,7 @@ import { formatUiError } from "../../lib/format-error.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { LocalToggleRow } from "./local-toggle-row.tsx";
 import { APPEARANCE_SETTINGS_TARGET_IDS } from "./route-data.ts";
+import { ChatUploadLimitSettings } from "./chat-upload-limit-settings-view.tsx";
 import { SessionObserverSettings } from "./session-observer-settings-view.tsx";
 import { SettingsSectionHeader } from "./settings-section-header.tsx";
 import { SettingsSelectRow } from "./settings-select-row.tsx";
@@ -539,6 +540,7 @@ export function SidebarPreferencesSection(
         </>
       ) : undefined}
       <SessionObserverSettings config={props} />
+      <ChatUploadLimitSettings config={props} />
     </section>
   );
 }

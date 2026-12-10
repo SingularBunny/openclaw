@@ -59,6 +59,11 @@ import {
   type ConfigRouteSource,
 } from "./route-data.ts";
 import {
+  buildChatUploadMaxMbPatch,
+  CHAT_UPLOAD_MAX_MB_ENV,
+  readChatUploadMaxMb,
+} from "./chat-upload-limit-settings.ts";
+import {
   buildSessionObserverTogglePatch,
   buildSessionObserverUtilityModelPatch,
   type SessionObserverModelSelection,
@@ -601,6 +606,16 @@ export function createConfigPage(
             return saved;
           });
       },
+      chatUploadMaxMb: readChatUploadMaxMb(
+        asConfigRecord(asConfigRecord(configObject.env)?.vars)?.[CHAT_UPLOAD_MAX_MB_ENV],
+      ),
+      chatUploadLimitDisabled:
+        mutationBusy() || configState.configLoading || configState.configSnapshot === null,
+      setChatUploadMaxMb: (mb: number | null) =>
+        runtimeConfig.patch({
+          raw: buildChatUploadMaxMbPatch(mb),
+          note: t("configView.chatUploadLimit.note"),
+        }),
       lobsterPetVisits: settings().lobsterPetVisits ?? UI_APPEARANCE_DEFAULTS.lobsterPetVisits,
       sessionDeleteConfirm:
         settings().sessionDeleteConfirm ?? UI_APPEARANCE_DEFAULTS.sessionDeleteConfirm,

@@ -1985,6 +1985,15 @@ const enSettings = {
       toggleNote: "Update the Control UI session observer",
       modelNote: "Update the default utility model",
     },
+    chatUploadLimit: {
+      title: "Chat upload limit",
+      hint: "The largest file a chat may attach. A big file streams to the Gateway's disk and the model gets its path to work with locally.",
+      label: "Maximum upload size (MB)",
+      labelHint:
+        "Leave empty for no limit — only the Gateway's free disk space bounds a file. Takes effect on the next upload, without a restart.",
+      placeholder: "no limit",
+      note: "Update the chat upload size limit",
+    },
     connection: {
       title: "Connection",
       gateway: "Gateway",

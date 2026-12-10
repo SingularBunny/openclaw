@@ -871,6 +871,7 @@ const startupEnglish = {
     chatPrefs: {},
     sidebarPrefs: {},
     sessionObserver: {},
+    chatUploadLimit: {},
     connection: {},
     fileOpenedOnGateway: "Configuration file opened on Gateway host.",
     recoveryNotRestored:
