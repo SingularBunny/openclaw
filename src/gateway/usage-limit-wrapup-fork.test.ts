@@ -82,7 +82,11 @@ describe("usage limit wrap-up", () => {
     notifyProviderLimitReached({ ...event, resetAt: Date.now() + 1_000 });
     await vi.waitFor(() => expect(hold).toHaveBeenCalledTimes(2));
     hold.mockClear();
+    // N20: a reached limit holds for any tier now, the weekly window included, not just the 5h one.
     notifyProviderLimitReached({ ...event, limitType: "seven_day", resetAt: Date.now() + 1_000 });
+    await vi.waitFor(() => expect(hold).toHaveBeenCalledTimes(2));
+    hold.mockClear();
+    // A reset already in the past is ignored, and nothing is held once the wrap-up is stopped.
     notifyProviderLimitReached({ ...event, resetAt: Date.now() - 1_000 });
     stop();
     notifyProviderLimitReached({ ...event, resetAt: Date.now() + 1_000 });

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   clearProviderLimitWrapUpForTest,
+  notifyProviderLimitReached,
+  onProviderLimitReached,
   onProviderLimitWrapUp,
   observeProviderLimitUtilization,
   observeProviderUsageWindows,
@@ -81,6 +83,25 @@ describe("provider limit wrap-up", () => {
       NOW,
     );
     expect(seen.map(({ provider }) => provider)).toEqual(["minimax"]);
+  });
+
+  it("holds a reached limit for any tier, not just short windows (N20)", () => {
+    // A hard rejection carries its own concrete future reset, so — unlike the pre-emptive
+    // threshold path, which stays short-only because weekly windows hover near their limit for
+    // days — a reached weekly/Opus limit must be held and resumed, not dropped.
+    const seen: unknown[] = [];
+    const stop = onProviderLimitReached((event) => seen.push(event));
+    notifyProviderLimitReached({ provider: "anthropic", limitType: "seven_day", resetAt: RESET }, NOW);
+    notifyProviderLimitReached({ provider: "anthropic", limitType: "seven_day_opus", resetAt: RESET }, NOW);
+    notifyProviderLimitReached({ provider: "anthropic", limitType: "five_hour", resetAt: RESET }, NOW);
+    // A reset already in the past is still ignored.
+    notifyProviderLimitReached({ provider: "anthropic", limitType: "seven_day", resetAt: NOW - 1 }, NOW);
+    expect(seen).toEqual([
+      { provider: "anthropic", limitType: "seven_day", resetAt: RESET },
+      { provider: "anthropic", limitType: "seven_day_opus", resetAt: RESET },
+      { provider: "anthropic", limitType: "five_hour", resetAt: RESET },
+    ]);
+    stop();
   });
 
   it("keeps telling the other listeners when one throws", () => {

@@ -70,7 +70,12 @@ export function onProviderLimitReached(listener: (event: ProviderLimitWrapUp) =>
 }
 
 export function notifyProviderLimitReached(event: ProviderLimitWrapUp, now = Date.now()): void {
-  if (!SHORT_WINDOWS.has(event.limitType) || event.resetAt <= now) {
+  // N20: a reached limit is a hard rejection that already carries the concrete reset of the exact
+  // tier that stopped the turn, so it is held and resumed for ANY tier (5h, weekly, per-model
+  // weekly). The SHORT_WINDOWS restriction belongs only on the pre-emptive threshold path
+  // (observeProviderLimitUtilization), where a weekly window hovering near its limit for days
+  // would otherwise fire endlessly; a genuine rejection has no such ambiguity.
+  if (event.resetAt <= now) {
     return;
   }
   tell(wrapUpState().reachedListeners, event);
