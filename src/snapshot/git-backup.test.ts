@@ -655,6 +655,15 @@ it("omits secret tables and reports the restore gap", async () => {
     // N22: the memory embedding cache is a reindexable derived table; the git backup must omit it
     // (it dominated snapshot size) and it converges on the next memory index build.
     "memory_embedding_cache",
+    // N22: the memory index cluster (chunks + its recall/provenance FK children + the sources
+    // ledger) is reindexable from the note files and the retained memory_entry_origins; it is
+    // omitted as one consistent set so a restored backup re-chunks cleanly (empty chunks → the
+    // vector state resolves to "empty" → a full rebuild, with no dangling FK rows and no stale
+    // sources ledger that would skip re-chunking).
+    "memory_index_sources",
+    "memory_index_chunks",
+    "memory_index_chunk_recall_metadata",
+    "memory_index_chunk_provenance",
   ]) {
     expect(manifest.tables).not.toHaveProperty(table);
   }

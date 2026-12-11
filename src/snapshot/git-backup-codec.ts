@@ -57,6 +57,18 @@ const GIT_BACKUP_PROJECTION_TABLES = [
   // embedding); it dominated backup size and converges on the next memory index build, so the
   // git backup always omits it rather than committing GBs of regenerable vectors per snapshot.
   "memory_embedding_cache",
+  // N22: the memory index cluster is derived from the note files plus the retained
+  // memory_entry_origins (origins + path classification re-derive provenance; recall metadata is
+  // re-extracted from note content). It is omitted as one consistent set — chunks, their recall
+  // and provenance FK children, and the sources ledger — so a restored backup rebuilds cleanly:
+  // empty chunks make the vector state resolve to "empty" (completeness is gated on chunk
+  // presence, not the stored marker), forcing a full re-chunk, while an empty sources ledger
+  // stops an incremental pass from skipping files whose chunks are gone. memory_entry_origins is
+  // deliberately kept so trust classification (origin_class) survives the rebuild.
+  "memory_index_sources",
+  "memory_index_chunks",
+  "memory_index_chunk_recall_metadata",
+  "memory_index_chunk_provenance",
 ] as const;
 
 export type GitBackupIdentity = import("./snapshot-provider.js").SnapshotDatabaseIdentity;

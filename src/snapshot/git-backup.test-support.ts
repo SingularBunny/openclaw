@@ -102,6 +102,14 @@ export async function createFormatFixture(databasePath: string): Promise<void> {
       INSERT INTO session_transcript_fts_rows VALUES ('main', 99);
       CREATE TABLE memory_embedding_cache (provider TEXT NOT NULL, model TEXT NOT NULL, provider_key TEXT NOT NULL, hash TEXT NOT NULL, embedding BLOB NOT NULL, dims INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (provider, model, provider_key, hash)) STRICT;
       INSERT INTO memory_embedding_cache VALUES ('p', 'm', 'k', 'h', X'0001', 2, 1);
+      CREATE TABLE memory_index_sources (id INTEGER PRIMARY KEY, path TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'memory', hash TEXT NOT NULL, mtime REAL NOT NULL, size INTEGER NOT NULL, UNIQUE (path, source)) STRICT;
+      INSERT INTO memory_index_sources VALUES (1, 'note.md', 'memory', 'h', 1.0, 10);
+      CREATE TABLE memory_index_chunks (chunk_rowid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, path TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'memory', start_line INTEGER NOT NULL, end_line INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL, embedding BLOB NOT NULL, updated_at INTEGER NOT NULL) STRICT;
+      INSERT INTO memory_index_chunks VALUES (1, 'c1', 'note.md', 'memory', 1, 2, 'h', 'm', 'body', X'0001', 1);
+      CREATE TABLE memory_index_chunk_recall_metadata (chunk_id TEXT PRIMARY KEY, importance INTEGER CHECK (importance IS NULL OR importance BETWEEN 1 AND 10), triggers TEXT, project_key TEXT, FOREIGN KEY (chunk_id) REFERENCES memory_index_chunks(id) ON DELETE CASCADE) STRICT;
+      INSERT INTO memory_index_chunk_recall_metadata VALUES ('c1', 5, NULL, NULL);
+      CREATE TABLE memory_index_chunk_provenance (chunk_id TEXT PRIMARY KEY, origin_class TEXT NOT NULL CHECK (origin_class IN ('owner', 'agent', 'untrusted', 'system')), session_kind TEXT NOT NULL CHECK (session_kind IN ('interactive', 'cron', 'heartbeat', 'subagent', 'unknown')), observed_at INTEGER NOT NULL, supersedes_key TEXT, FOREIGN KEY (chunk_id) REFERENCES memory_index_chunks(id) ON DELETE CASCADE) STRICT;
+      INSERT INTO memory_index_chunk_provenance VALUES ('c1', 'owner', 'interactive', 1, NULL);
     `);
 }
 
