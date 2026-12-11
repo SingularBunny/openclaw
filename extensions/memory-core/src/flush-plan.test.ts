@@ -1,6 +1,14 @@
 // Memory Core tests cover flush plan plugin behavior.
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildMemoryFlushPlan } from "./flush-plan.js";
+
+function flushCfg(knowledgeArticle: unknown) {
+  return {
+    agents: { defaults: { compaction: { memoryFlush: { knowledgeArticle } } } },
+  } as unknown as NonNullable<Parameters<typeof buildMemoryFlushPlan>[0]>["cfg"];
+}
 
 describe("buildMemoryFlushPlan", () => {
   afterEach(() => {
@@ -30,4 +38,41 @@ describe("buildMemoryFlushPlan", () => {
       });
     },
   );
+
+  const NOON_UTC = Date.UTC(2026, 11, 11, 12, 0, 0);
+
+  it("adds a create-only knowledge-base inbox arm when a folder is set", () => {
+    const plan = buildMemoryFlushPlan({ cfg: flushCfg({ dir: "/srv/kb" }), nowMs: NOON_UTC });
+    // Articles go into the default "inbox" subfolder, never the base root.
+    expect(plan?.knowledgeArticleDir).toBe(path.join("/srv/kb", "inbox"));
+    // The agent memory note stays the append-only target.
+    expect(plan?.relativePath).toBe("memory/2026-12-11.md");
+    // The prompt directs creating NEW self-contained knowledge-base articles only.
+    expect(plan?.prompt).toMatch(/knowledge[- ]base/i);
+    expect(plan?.prompt).toMatch(/new/i);
+    expect(plan?.prompt).toMatch(/never (edit|overwrite|change)/i);
+    expect(plan?.systemPrompt).toMatch(/knowledge[- ]base/i);
+  });
+
+  it("honors a custom inbox subfolder and expands ~/", () => {
+    expect(
+      buildMemoryFlushPlan({
+        cfg: flushCfg({ dir: "/srv/kb", inboxSubdir: "compaction" }),
+        nowMs: NOON_UTC,
+      })?.knowledgeArticleDir,
+    ).toBe(path.join("/srv/kb", "compaction"));
+    expect(
+      buildMemoryFlushPlan({ cfg: flushCfg({ dir: "~/kb" }), nowMs: NOON_UTC })?.knowledgeArticleDir,
+    ).toBe(path.join(os.homedir(), "kb", "inbox"));
+  });
+
+  it("omits the knowledge-article arm when unset or disabled", () => {
+    expect(buildMemoryFlushPlan({ nowMs: NOON_UTC })?.knowledgeArticleDir).toBeUndefined();
+    const disabled = buildMemoryFlushPlan({
+      cfg: flushCfg({ enabled: false, dir: "/srv/kb" }),
+      nowMs: NOON_UTC,
+    });
+    expect(disabled?.knowledgeArticleDir).toBeUndefined();
+    expect(disabled?.prompt).not.toMatch(/knowledge base/i);
+  });
 });

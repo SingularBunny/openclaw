@@ -1,3 +1,5 @@
+import os from "node:os";
+import path from "node:path";
 import {
   DEFAULT_AGENT_COMPACTION_RESERVE_TOKENS_FLOOR,
   parseNonNegativeByteSize,
@@ -45,6 +47,50 @@ function normalizeNonNegativeInt(value: unknown): number | null {
   return int >= 0 ? int : null;
 }
 
+/** Expand a leading `~/` against the home directory; leave other paths unchanged. */
+function expandHome(dir: string): string {
+  if (dir === "~") {
+    return os.homedir();
+  }
+  if (dir.startsWith("~/")) {
+    return path.join(os.homedir(), dir.slice(2));
+  }
+  return dir;
+}
+
+const DEFAULT_KNOWLEDGE_ARTICLE_INBOX = "inbox";
+
+/** Resolve the optional create-only knowledge-base inbox folder from the memory-flush config. */
+function resolveKnowledgeArticleDir(
+  defaults:
+    | { knowledgeArticle?: { enabled?: boolean; dir?: string; inboxSubdir?: string } }
+    | undefined,
+): string | undefined {
+  const ka = defaults?.knowledgeArticle;
+  if (!ka || ka.enabled === false) {
+    return undefined;
+  }
+  const dir = typeof ka.dir === "string" ? ka.dir.trim() : "";
+  if (!dir) {
+    return undefined;
+  }
+  const inboxSubdir =
+    typeof ka.inboxSubdir === "string" && ka.inboxSubdir.trim()
+      ? ka.inboxSubdir.trim()
+      : DEFAULT_KNOWLEDGE_ARTICLE_INBOX;
+  return path.join(expandHome(dir), inboxSubdir);
+}
+
+function knowledgeArticlePromptLine(dir: string): string {
+  return [
+    `Also capture durable factual experience, outcomes, and decisions as new, self-contained`,
+    `knowledge-base articles under ${dir} — one article per topic, each understandable on its own`,
+    "without this chat. Only CREATE new files there; never edit, overwrite, or change an existing",
+    "file, and write nothing outside that folder. Keep behavioral rules, preferences, and",
+    "corrections in the memory note, not here.",
+  ].join(" ");
+}
+
 export function buildMemoryFlushPlan(
   params: {
     cfg?: OpenClawConfig;
@@ -81,12 +127,23 @@ export function buildMemoryFlushPlan(
   const dateStamp = formatMemoryDreamingDay(nowMs, userTimezone);
   const relativePath = `memory/${dateStamp}.md`;
 
+  const knowledgeArticleDir = resolveKnowledgeArticleDir(defaults);
+  const basePrompt = DEFAULT_MEMORY_FLUSH_PROMPT.replaceAll("YYYY-MM-DD", dateStamp);
+  const baseSystemPrompt = DEFAULT_MEMORY_FLUSH_SYSTEM_PROMPT.replaceAll("YYYY-MM-DD", dateStamp);
+  const prompt = knowledgeArticleDir
+    ? `${basePrompt} ${knowledgeArticlePromptLine(knowledgeArticleDir)}\n${timeLine}`
+    : `${basePrompt}\n${timeLine}`;
+  const systemPrompt = knowledgeArticleDir
+    ? `${baseSystemPrompt} Also create new self-contained articles in the shared knowledge base inbox folder; never edit existing files.`
+    : baseSystemPrompt;
+
   return {
     softThresholdTokens,
     forceFlushTranscriptBytes,
     reserveTokensFloor,
-    prompt: `${DEFAULT_MEMORY_FLUSH_PROMPT.replaceAll("YYYY-MM-DD", dateStamp)}\n${timeLine}`,
-    systemPrompt: DEFAULT_MEMORY_FLUSH_SYSTEM_PROMPT.replaceAll("YYYY-MM-DD", dateStamp),
+    prompt,
+    systemPrompt,
     relativePath,
+    ...(knowledgeArticleDir ? { knowledgeArticleDir } : {}),
   };
 }

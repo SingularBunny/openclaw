@@ -746,6 +746,7 @@ export async function runMemoryFlushIfNeeded(
   }
   const {
     writePath: memoryFlushWritePath,
+    knowledgeArticleDir: memoryFlushKnowledgeArticleDir,
     systemPrompt: flushSystemPrompt,
     selection,
     preparedRunAdmission,
@@ -876,6 +877,7 @@ export async function runMemoryFlushIfNeeded(
           trigger: "memory",
           contextTokenBudget: contextWindowTokens,
           memoryFlushWritePath,
+          memoryFlushKnowledgeArticleDir,
           memoryFlushTools,
           initialTurnTainted:
             !params.followupRun.run.senderIsOwner || sessionLogSnapshot?.turnTainted === true,

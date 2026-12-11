@@ -390,6 +390,36 @@ Diary view gains two more sub-tabs next to Dreams:
 
 Both sub-tabs show an enable hint instead when `memory-wiki` is off.
 
+## Pre-compaction knowledge-base articles
+
+The pre-compaction memory flush normally writes durable memories to the agent's own
+dated note (`memory/YYYY-MM-DD.md`). With a knowledge-base folder configured it also,
+in the same flush turn, captures durable factual experience and decisions as **new,
+self-contained articles** in that knowledge base — splitting by kind: behavioral rules,
+preferences, and corrections stay in the memory note, while facts and decisions become
+articles that read on their own, without the chat they came from.
+
+This write is deliberately conservative:
+
+- **Create-only.** The flush only creates new files and never edits or overwrites an
+  existing one, so hand-curated notes are protected by construction. Merging new material
+  into existing articles is left to the reviewable seasonal review, not the silent flush.
+- **Confined to an inbox subfolder** (`<dir>/<inboxSubdir>`, `inboxSubdir` default
+  `inbox`): the flush writes nothing outside it.
+- **Silent.** The flush runs headless, with no chat surface to answer an approval card,
+  so these writes do not prompt; they are enabled only when the owner sets a folder, and
+  the knowledge base's normal per-write approval still applies to ordinary agent turns.
+
+Configure it under `agents.defaults.compaction.memoryFlush.knowledgeArticle`:
+
+```jsonc
+{
+  "enabled": true,         // default true once `dir` is set
+  "dir": "~/notes/vault",  // knowledge-base folder; unset leaves the article write off
+  "inboxSubdir": "inbox"   // subfolder new articles are created in
+}
+```
+
 ## Related
 
 - [Memory](/concepts/memory)

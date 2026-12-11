@@ -86,6 +86,8 @@ export type RunEmbeddedAgentParams = Pick<
   scheduledRuntimeAuthorityRecoveryRequired?: boolean;
   /** Relative workspace path that memory-triggered writes are allowed to append to. */
   memoryFlushWritePath?: string;
+  /** Absolute knowledge-base inbox folder a memory flush may create new article files in. */
+  memoryFlushKnowledgeArticleDir?: string;
   /** Provider-owned persistence surface for a tools-arm memory flush. */
   memoryFlushTools?: MemoryFlushToolRunContext;
   /** Sticky source-turn taint inherited by an internal maintenance run. */

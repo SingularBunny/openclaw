@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
@@ -223,6 +225,28 @@ describe("memory flush writer availability", () => {
       expect(recordPersistenceToolSuccess).toHaveBeenCalledTimes(expectedCalls);
     },
   );
+
+  it("creates new knowledge-article files in the inbox but protects existing ones", async () => {
+    const inbox = tempDirs.make("openclaw-kb-inbox-");
+    const tools = assembleFileFlush({ memoryFlushKnowledgeArticleDir: inbox });
+    const write = tools.find((tool) => tool.name === "write")!;
+
+    // A new article is created inside the inbox.
+    const articlePath = path.join(inbox, "a-topic.md");
+    await write.execute("c1", { path: articlePath, content: "# A topic\n\nself-contained body" });
+    expect(await fs.readFile(articlePath, "utf8")).toContain("self-contained body");
+
+    // Create-only: an existing file is protected, never overwritten.
+    await expect(
+      write.execute("c2", { path: articlePath, content: "overwrite attempt" }),
+    ).rejects.toThrow(/create-only|existing|protected/i);
+    expect(await fs.readFile(articlePath, "utf8")).toContain("self-contained body");
+
+    // A path outside the inbox (and not the memory note) stays restricted.
+    await expect(
+      write.execute("c3", { path: path.join(inbox, "..", "escape.md"), content: "x" }),
+    ).rejects.toThrow(/restricted|only/i);
+  });
 
   it.each([
     {

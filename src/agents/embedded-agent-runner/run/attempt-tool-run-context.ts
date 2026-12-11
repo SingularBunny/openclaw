@@ -61,6 +61,7 @@ export function buildEmbeddedAttemptToolRunContext(
     trigger?: EmbeddedRunTrigger;
     jobId?: string;
     memoryFlushWritePath?: string;
+    memoryFlushKnowledgeArticleDir?: string;
     memoryFlushTools?: RunEmbeddedAgentParams["memoryFlushTools"];
     toolsAllow?: string[];
     forceMessageTool?: boolean;
@@ -133,6 +134,7 @@ export function buildEmbeddedAttemptToolRunContext(
     trigger: params.trigger,
     jobId: params.jobId,
     memoryFlushWritePath: params.memoryFlushWritePath,
+    memoryFlushKnowledgeArticleDir: params.memoryFlushKnowledgeArticleDir,
     memoryFlushTools: params.memoryFlushTools,
     swarmCollector: params.swarmCollector,
     swarmOutputSchema: params.swarmOutputSchema,

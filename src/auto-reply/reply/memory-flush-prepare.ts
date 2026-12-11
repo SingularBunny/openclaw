@@ -162,6 +162,7 @@ export async function prepareMemoryFlushAttempt(params: {
     );
     return {
       writePath: isToolsMemoryFlushPlan(plan) ? undefined : plan.relativePath,
+      knowledgeArticleDir: isToolsMemoryFlushPlan(plan) ? undefined : plan.knowledgeArticleDir,
       systemPrompt,
       selection,
       preparedRunAdmission,

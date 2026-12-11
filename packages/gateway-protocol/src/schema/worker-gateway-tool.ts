@@ -128,6 +128,7 @@ export const WorkerToolSurfaceSchema = closedObject({
     modelContextWindowTokens: Type.Optional(Type.Integer({ minimum: 1 })),
     modelHasVision: Type.Optional(Type.Boolean()),
     memoryFlushWritePath: Type.Optional(Type.String({ minLength: 1, maxLength: 4_096 })),
+    memoryFlushKnowledgeArticleDir: Type.Optional(Type.String({ minLength: 1, maxLength: 4_096 })),
     imageSanitization: closedObject({
       maxBytes: Type.Optional(Type.Integer({ minimum: 1 })),
       maxDimensionPx: Type.Optional(Type.Integer({ minimum: 1 })),

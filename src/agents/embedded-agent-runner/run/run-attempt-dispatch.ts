@@ -404,6 +404,7 @@ export async function prepareAndDispatchEmbeddedRunAttempt(
     trigger: params.trigger,
     terminalReplyExpectation: resolveReplyExpectation(params),
     memoryFlushWritePath: params.memoryFlushWritePath,
+    memoryFlushKnowledgeArticleDir: params.memoryFlushKnowledgeArticleDir,
     memoryFlushTools: params.memoryFlushTools,
     messageChannel: params.messageChannel,
     messageProvider: params.messageProvider,

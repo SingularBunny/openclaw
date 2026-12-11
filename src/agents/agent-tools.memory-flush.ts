@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { hasErrnoCode } from "../infra/errno.js";
-import { root as fsRoot } from "../infra/fs-safe.js";
+import { pathExists, root as fsRoot } from "../infra/fs-safe.js";
 import { logWarn } from "../logger.js";
 import { getPluginToolMeta } from "../plugins/tool-metadata.js";
 import { copyAgentToolMetadata } from "./agent-tool-metadata.js";
@@ -166,11 +166,23 @@ type MemoryFlushAppendOnlyWriteOptions = {
   relativePath: string;
   memoryWriteProvenance?: MemoryWriteProvenanceObserver;
   containerWorkdir?: string;
+  /**
+   * Optional absolute knowledge-base inbox folder the flush may CREATE new article files in,
+   * in addition to appending the memory note. Create-only and confined to this folder: an
+   * existing file is never overwritten, and paths outside it are refused.
+   */
+  knowledgeArticleDir?: string;
   sandbox?: {
     root: string;
     bridge: SandboxFsBridge;
   };
 };
+
+/** Whether `candidateAbs` resolves to a path strictly inside `dir`. */
+function isInsideDir(dir: string, candidateAbs: string): boolean {
+  const rel = path.relative(dir, candidateAbs);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
 
 async function readOptionalUtf8File(params: {
   absolutePath: string;
@@ -278,6 +290,33 @@ function wrapToolMemoryFlushAppendOnlyWrite(
       const content = typeof record?.content === "string" ? record.content : undefined;
       if (!filePath || content === undefined) {
         return tool.execute(toolCallId, args, signal, onUpdate);
+      }
+
+      // Knowledge-base inbox arm: create-only, confined to the configured folder. An existing
+      // file is protected (never overwritten); paths outside the folder fall through to the
+      // memory-note guard below and are refused there.
+      if (options.knowledgeArticleDir && !filePath.startsWith("@")) {
+        const candidateAbs = path.isAbsolute(filePath)
+          ? path.resolve(filePath)
+          : path.resolve(options.root, filePath);
+        if (isInsideDir(options.knowledgeArticleDir, candidateAbs)) {
+          const relInInbox = path.relative(options.knowledgeArticleDir, candidateAbs);
+          return runWithAgentToolSourceExecutionScope(assertCurrent, async () => {
+            if (await pathExists(candidateAbs)) {
+              throw new Error(
+                "Knowledge-base articles are create-only during a flush: write a NEW file. The existing file is protected and must not be overwritten; leave merging to the seasonal review.",
+              );
+            }
+            assertCurrent();
+            const inboxRoot = await fsRoot(options.knowledgeArticleDir!);
+            assertCurrent();
+            await inboxRoot.write(relInInbox, content, { mkdir: true });
+            return {
+              content: [{ type: "text", text: `Created knowledge-base article ${relInInbox}.` }],
+              details: { changed: true, created: true },
+            };
+          });
+        }
       }
 
       const resolvedPath = resolveToolPathAgainstWorkspaceRoot({

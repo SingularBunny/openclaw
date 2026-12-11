@@ -537,6 +537,7 @@ export function* assembleOpenClawCodingTools(
           relativePath: memoryFlushWritePath,
           memoryWriteProvenance,
           containerWorkdir: sandbox?.containerWorkdir,
+          knowledgeArticleDir: options?.memoryFlushKnowledgeArticleDir,
           sandbox:
             sandboxRoot && sandboxFsBridge
               ? { root: sandboxRoot, bridge: sandboxFsBridge }

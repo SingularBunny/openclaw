@@ -203,6 +203,7 @@ export async function runWorkerEmbeddedTurn(params: RunWorkerEmbeddedTurnParams)
         ? {
             root: params.workerContainmentRoot,
             relativePath: toolSurface.policy.memoryFlushWritePath,
+            knowledgeArticleDir: toolSurface.policy.memoryFlushKnowledgeArticleDir,
           }
         : undefined,
     );

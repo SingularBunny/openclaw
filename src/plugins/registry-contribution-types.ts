@@ -214,6 +214,14 @@ export type MemoryFlushPlan = {
   prompt: string;
   systemPrompt: string;
   relativePath: string;
+  /**
+   * Optional external knowledge-base inbox the flush also writes to during the same turn, beyond
+   * the append-only memory note: a resolved absolute folder where it CREATES new self-contained
+   * articles. The flush is create-only and confined to this folder — it never edits or overwrites
+   * an existing file — so curated notes elsewhere are protected; merging is left to the seasonal
+   * review. Absent leaves the flush writing only the append-only memory note.
+   */
+  knowledgeArticleDir?: string;
 };
 
 /** Flush timing the host resolves from memory-flush config and the model context window. */

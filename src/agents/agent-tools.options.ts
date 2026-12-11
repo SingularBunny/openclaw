@@ -59,6 +59,11 @@ export type OpenClawCodingToolsOptions = {
   jobId?: string;
   /** Relative workspace path that memory-triggered writes may append to. */
   memoryFlushWritePath?: string;
+  /**
+   * Absolute knowledge-base inbox folder a memory-triggered flush may CREATE new article files in
+   * (create-only, confined to this folder; never edits or overwrites existing files).
+   */
+  memoryFlushKnowledgeArticleDir?: string;
   /** Provider-owned persistence surface for a tools-arm memory flush. */
   memoryFlushTools?: MemoryFlushToolRunContext;
   workspaceDir?: string;

@@ -15,6 +15,7 @@ type CoreToolPolicyOptions = Pick<
   | "requireWorkspaceOnly"
   | "trigger"
   | "memoryFlushWritePath"
+  | "memoryFlushKnowledgeArticleDir"
   | "modelProvider"
   | "modelId"
   | "modelContextWindowTokens"
@@ -57,6 +58,9 @@ export function prepareCoreToolPolicy(
     modelHasVision: options.modelHasVision,
     ...(options.trigger === "memory" && options.memoryFlushWritePath
       ? { memoryFlushWritePath: options.memoryFlushWritePath }
+      : {}),
+    ...(options.trigger === "memory" && options.memoryFlushKnowledgeArticleDir
+      ? { memoryFlushKnowledgeArticleDir: options.memoryFlushKnowledgeArticleDir }
       : {}),
   };
 }
