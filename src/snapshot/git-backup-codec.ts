@@ -53,6 +53,10 @@ const GIT_BACKUP_PROJECTION_TABLES = [
   "backup_runs",
   "session_transcript_fts_rows",
   "session_transcript_index_state",
+  // N22: the memory embedding cache is a reindexable derived table (provider/model/key/hash →
+  // embedding); it dominated backup size and converges on the next memory index build, so the
+  // git backup always omits it rather than committing GBs of regenerable vectors per snapshot.
+  "memory_embedding_cache",
 ] as const;
 
 export type GitBackupIdentity = import("./snapshot-provider.js").SnapshotDatabaseIdentity;

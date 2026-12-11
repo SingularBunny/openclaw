@@ -649,7 +649,13 @@ it("omits secret tables and reports the restore gap", async () => {
       code: "ENOENT",
     });
   }
-  for (const table of ["session_transcript_index_state", "session_transcript_fts_rows"]) {
+  for (const table of [
+    "session_transcript_index_state",
+    "session_transcript_fts_rows",
+    // N22: the memory embedding cache is a reindexable derived table; the git backup must omit it
+    // (it dominated snapshot size) and it converges on the next memory index build.
+    "memory_embedding_cache",
+  ]) {
     expect(manifest.tables).not.toHaveProperty(table);
   }
   const restored = await restore();

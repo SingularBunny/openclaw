@@ -100,6 +100,8 @@ export async function createFormatFixture(databasePath: string): Promise<void> {
       INSERT INTO session_transcript_index_state VALUES ('main', 99);
       CREATE TABLE session_transcript_fts_rows (session_id TEXT NOT NULL, fts_rowid INTEGER PRIMARY KEY);
       INSERT INTO session_transcript_fts_rows VALUES ('main', 99);
+      CREATE TABLE memory_embedding_cache (provider TEXT NOT NULL, model TEXT NOT NULL, provider_key TEXT NOT NULL, hash TEXT NOT NULL, embedding BLOB NOT NULL, dims INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (provider, model, provider_key, hash)) STRICT;
+      INSERT INTO memory_embedding_cache VALUES ('p', 'm', 'k', 'h', X'0001', 2, 1);
     `);
 }
 
