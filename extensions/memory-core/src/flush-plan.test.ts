@@ -44,7 +44,7 @@ describe("buildMemoryFlushPlan", () => {
   it("adds a create-only knowledge-base inbox arm when a folder is set", () => {
     const plan = buildMemoryFlushPlan({ cfg: flushCfg({ dir: "/srv/kb" }), nowMs: NOON_UTC });
     // Articles go into the default "inbox" subfolder, never the base root.
-    expect(plan?.knowledgeArticleDir).toBe(path.join("/srv/kb", "inbox"));
+    expect(plan?.auxCreateOnlyDir).toBe(path.join("/srv/kb", "inbox"));
     // The agent memory note stays the append-only target.
     expect(plan?.relativePath).toBe("memory/2026-12-11.md");
     // The prompt directs creating NEW self-contained knowledge-base articles only.
@@ -59,20 +59,20 @@ describe("buildMemoryFlushPlan", () => {
       buildMemoryFlushPlan({
         cfg: flushCfg({ dir: "/srv/kb", inboxSubdir: "compaction" }),
         nowMs: NOON_UTC,
-      })?.knowledgeArticleDir,
+      })?.auxCreateOnlyDir,
     ).toBe(path.join("/srv/kb", "compaction"));
     expect(
-      buildMemoryFlushPlan({ cfg: flushCfg({ dir: "~/kb" }), nowMs: NOON_UTC })?.knowledgeArticleDir,
+      buildMemoryFlushPlan({ cfg: flushCfg({ dir: "~/kb" }), nowMs: NOON_UTC })?.auxCreateOnlyDir,
     ).toBe(path.join(os.homedir(), "kb", "inbox"));
   });
 
   it("omits the knowledge-article arm when unset or disabled", () => {
-    expect(buildMemoryFlushPlan({ nowMs: NOON_UTC })?.knowledgeArticleDir).toBeUndefined();
+    expect(buildMemoryFlushPlan({ nowMs: NOON_UTC })?.auxCreateOnlyDir).toBeUndefined();
     const disabled = buildMemoryFlushPlan({
       cfg: flushCfg({ enabled: false, dir: "/srv/kb" }),
       nowMs: NOON_UTC,
     });
-    expect(disabled?.knowledgeArticleDir).toBeUndefined();
+    expect(disabled?.auxCreateOnlyDir).toBeUndefined();
     expect(disabled?.prompt).not.toMatch(/knowledge base/i);
   });
 });

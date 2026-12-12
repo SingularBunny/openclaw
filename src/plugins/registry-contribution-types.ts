@@ -221,7 +221,7 @@ export type MemoryFlushPlan = {
    * an existing file — so curated notes elsewhere are protected; merging is left to the seasonal
    * review. Absent leaves the flush writing only the append-only memory note.
    */
-  knowledgeArticleDir?: string;
+  auxCreateOnlyDir?: string;
 };
 
 /** Flush timing the host resolves from memory-flush config and the model context window. */

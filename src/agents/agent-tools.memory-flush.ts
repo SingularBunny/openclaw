@@ -171,7 +171,7 @@ type MemoryFlushAppendOnlyWriteOptions = {
    * in addition to appending the memory note. Create-only and confined to this folder: an
    * existing file is never overwritten, and paths outside it are refused.
    */
-  knowledgeArticleDir?: string;
+  auxCreateOnlyDir?: string;
   sandbox?: {
     root: string;
     bridge: SandboxFsBridge;
@@ -295,12 +295,12 @@ function wrapToolMemoryFlushAppendOnlyWrite(
       // Knowledge-base inbox arm: create-only, confined to the configured folder. An existing
       // file is protected (never overwritten); paths outside the folder fall through to the
       // memory-note guard below and are refused there.
-      if (options.knowledgeArticleDir && !filePath.startsWith("@")) {
+      if (options.auxCreateOnlyDir && !filePath.startsWith("@")) {
         const candidateAbs = path.isAbsolute(filePath)
           ? path.resolve(filePath)
           : path.resolve(options.root, filePath);
-        if (isInsideDir(options.knowledgeArticleDir, candidateAbs)) {
-          const relInInbox = path.relative(options.knowledgeArticleDir, candidateAbs);
+        if (isInsideDir(options.auxCreateOnlyDir, candidateAbs)) {
+          const relInInbox = path.relative(options.auxCreateOnlyDir, candidateAbs);
           return runWithAgentToolSourceExecutionScope(assertCurrent, async () => {
             if (await pathExists(candidateAbs)) {
               throw new Error(
@@ -308,7 +308,7 @@ function wrapToolMemoryFlushAppendOnlyWrite(
               );
             }
             assertCurrent();
-            const inboxRoot = await fsRoot(options.knowledgeArticleDir!);
+            const inboxRoot = await fsRoot(options.auxCreateOnlyDir!);
             assertCurrent();
             await inboxRoot.write(relInInbox, content, { mkdir: true });
             return {

@@ -127,13 +127,13 @@ export function buildMemoryFlushPlan(
   const dateStamp = formatMemoryDreamingDay(nowMs, userTimezone);
   const relativePath = `memory/${dateStamp}.md`;
 
-  const knowledgeArticleDir = resolveKnowledgeArticleDir(defaults);
+  const auxCreateOnlyDir = resolveKnowledgeArticleDir(defaults);
   const basePrompt = DEFAULT_MEMORY_FLUSH_PROMPT.replaceAll("YYYY-MM-DD", dateStamp);
   const baseSystemPrompt = DEFAULT_MEMORY_FLUSH_SYSTEM_PROMPT.replaceAll("YYYY-MM-DD", dateStamp);
-  const prompt = knowledgeArticleDir
-    ? `${basePrompt} ${knowledgeArticlePromptLine(knowledgeArticleDir)}\n${timeLine}`
+  const prompt = auxCreateOnlyDir
+    ? `${basePrompt} ${knowledgeArticlePromptLine(auxCreateOnlyDir)}\n${timeLine}`
     : `${basePrompt}\n${timeLine}`;
-  const systemPrompt = knowledgeArticleDir
+  const systemPrompt = auxCreateOnlyDir
     ? `${baseSystemPrompt} Also create new self-contained articles in the shared knowledge base inbox folder; never edit existing files.`
     : baseSystemPrompt;
 
@@ -144,6 +144,6 @@ export function buildMemoryFlushPlan(
     prompt,
     systemPrompt,
     relativePath,
-    ...(knowledgeArticleDir ? { knowledgeArticleDir } : {}),
+    ...(auxCreateOnlyDir ? { auxCreateOnlyDir } : {}),
   };
 }

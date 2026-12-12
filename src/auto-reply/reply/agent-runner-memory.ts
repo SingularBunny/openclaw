@@ -746,7 +746,7 @@ export async function runMemoryFlushIfNeeded(
   }
   const {
     writePath: memoryFlushWritePath,
-    knowledgeArticleDir: memoryFlushKnowledgeArticleDir,
+    auxCreateOnlyDir: memoryFlushKnowledgeArticleDir,
     systemPrompt: flushSystemPrompt,
     selection,
     preparedRunAdmission,
