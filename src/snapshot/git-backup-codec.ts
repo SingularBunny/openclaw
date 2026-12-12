@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { createInterface } from "node:readline";
+import { StringDecoder } from "node:string_decoder";
 import type { DatabaseSync } from "node:sqlite";
 import { finished } from "node:stream/promises";
 import { openNodeSqliteDatabase } from "../infra/node-sqlite.js";
@@ -516,9 +516,7 @@ async function loadGitBackupTable(
      VALUES (${columns.map(() => "?").join(", ")})`,
   );
   const input = fsSync.createReadStream(inputPath);
-  const lines = createInterface({ input, crlfDelay: Infinity });
   const hash = createHash("sha256");
-  input.on("data", (chunk: Buffer) => hash.update(chunk));
   const pending: Array<ReturnType<typeof decodeSqliteValue>[]> = [];
   let pendingBytes = 0;
   let rows = 0;
@@ -541,23 +539,39 @@ async function loadGitBackupTable(
     pending.length = 0;
     pendingBytes = 0;
   };
+  const ingest = (line: string): void => {
+    if (!line) {
+      return;
+    }
+    const parsed = JSON.parse(line) as Record<string, unknown>;
+    pending.push(columns.map((column) => decodeSqliteValue(parsed[column.name])));
+    pendingBytes += Buffer.byteLength(line);
+    rows += 1;
+    if (pendingBytes >= TABLE_BATCH_BYTES) {
+      flush();
+    }
+  };
+  // Fork (N28): rows are delimited by "\n" only. Node's readline (createInterface) also breaks on
+  // U+2028/U+2029, which are valid inside a JSON string value (e.g. transcript text) and left
+  // literal by JSON.stringify, so it tore a row apart and JSON.parse failed ("Unterminated string").
+  const decoder = new StringDecoder("utf8");
+  let buffer = "";
   try {
-    for await (const line of lines) {
-      if (!line) {
-        continue;
-      }
-      const parsed = JSON.parse(line) as Record<string, unknown>;
-      pending.push(columns.map((column) => decodeSqliteValue(parsed[column.name])));
-      pendingBytes += Buffer.byteLength(line);
-      rows += 1;
-      if (pendingBytes >= TABLE_BATCH_BYTES) {
-        flush();
+    for await (const chunk of input) {
+      hash.update(chunk as Buffer);
+      buffer += decoder.write(chunk as Buffer);
+      let newline = buffer.indexOf("\n");
+      while (newline !== -1) {
+        ingest(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        newline = buffer.indexOf("\n");
       }
     }
+    buffer += decoder.end();
+    ingest(buffer);
     flush();
     return { rows, sha256: hash.digest("hex") };
   } finally {
-    lines.close();
     input.destroy();
     await finished(input).catch(() => undefined);
   }
