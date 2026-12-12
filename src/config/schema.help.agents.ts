@@ -190,14 +190,6 @@ export const AGENT_FIELD_HELP: Record<string, string> = {
     "Threshold distance to compaction (in tokens) that triggers pre-compaction memory flush execution. Use earlier thresholds for safer persistence, or tighter thresholds for lower flush frequency.",
   "agents.defaults.compaction.memoryFlush.forceFlushTranscriptBytes":
     'Forces pre-compaction memory flush when the model-visible transcript window reaches this threshold (bytes or strings like "2mb"). After compaction, this includes the retained tail and subsequent turns rather than discarded history. Use this to prevent long-session hangs even when token counters are stale; set to 0 to disable.',
-  "agents.defaults.compaction.memoryFlush.knowledgeArticle":
-    "Pre-compaction knowledge-base article: during the same flush, durable factual experience and decisions are also written as one self-contained knowledge-base article, while behavioral rules and corrections keep going to the agent's own memory. Silent; written only when a folder is set because the knowledge base is the owner's.",
-  "agents.defaults.compaction.memoryFlush.knowledgeArticle.enabled":
-    "Enables the pre-compaction knowledge-base article write. Defaults to on when a folder is set; set to false to keep the flush writing only the agent's memory note.",
-  "agents.defaults.compaction.memoryFlush.knowledgeArticle.dir":
-    'Absolute path (or one starting with "~/") of the knowledge-base folder the pre-compaction articles are written under. Leave unset to keep the article write off.',
-  "agents.defaults.compaction.memoryFlush.knowledgeArticle.inboxSubdir":
-    'Subfolder of the folder the flush writes new articles into (default: "inbox"). The flush is create-only and confined to this subfolder: it only creates new article files and never edits or overwrites an existing one, so curated notes elsewhere in the knowledge base stay protected. Merging into the main base is left to the reviewable seasonal review.',
   "agents.defaults.embeddedAgent":
     "Embedded OpenClaw runner hardening controls for how workspace-local agent settings are trusted and applied in OpenClaw sessions.",
   "agents.defaults.embeddedAgent.projectSettingsPolicy":

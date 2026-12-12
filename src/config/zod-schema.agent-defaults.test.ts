@@ -122,35 +122,6 @@ describe("agent defaults schema", () => {
     }
   });
 
-  it("accepts the pre-compaction knowledge-article flush config and rejects unknown keys", () => {
-    expect(
-      AgentDefaultsSchema.parse({
-        compaction: {
-          memoryFlush: {
-            knowledgeArticle: { enabled: true, dir: "/abs/kb", inboxSubdir: "inbox" },
-          },
-        },
-      }),
-    ).toMatchObject({
-      compaction: {
-        memoryFlush: {
-          knowledgeArticle: { enabled: true, dir: "/abs/kb", inboxSubdir: "inbox" },
-        },
-      },
-    });
-    expect(
-      AgentDefaultsSchema.parse({
-        compaction: { memoryFlush: { knowledgeArticle: { dir: "~/kb" } } },
-      }).compaction?.memoryFlush?.knowledgeArticle?.dir,
-    ).toBe("~/kb");
-    expectSchemaFailurePath(
-      AgentDefaultsSchema.safeParse({
-        compaction: { memoryFlush: { knowledgeArticle: { bogus: 1 } } },
-      }),
-      "compaction.memoryFlush.knowledgeArticle",
-    );
-  });
-
   it("rejects retired heartbeat config at both runtime agent scopes", () => {
     const heartbeat = { every: "30m", target: "owner" };
     expect(AgentDefaultsSchema.safeParse({ heartbeat }).success).toBe(false);

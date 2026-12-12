@@ -420,14 +420,6 @@ export const FIELD_LABELS: Record<string, string> = {
     "Compaction Memory Flush Soft Threshold",
   "agents.defaults.compaction.memoryFlush.forceFlushTranscriptBytes":
     "Compaction Memory Flush Transcript Size Threshold",
-  "agents.defaults.compaction.memoryFlush.knowledgeArticle":
-    "Compaction Knowledge-Base Article",
-  "agents.defaults.compaction.memoryFlush.knowledgeArticle.enabled":
-    "Compaction Knowledge-Base Article Enabled",
-  "agents.defaults.compaction.memoryFlush.knowledgeArticle.dir":
-    "Compaction Knowledge-Base Article Folder",
-  "agents.defaults.compaction.memoryFlush.knowledgeArticle.inboxSubdir":
-    "Compaction Knowledge-Base Article Inbox Subfolder",
   "agents.defaults.embeddedAgent": "Embedded OpenClaw",
   "agents.defaults.embeddedAgent.projectSettingsPolicy":
     "Embedded OpenClaw Project Settings Policy",

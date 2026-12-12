@@ -203,32 +203,6 @@ export const AgentDefaultsBaseSchema = z.strictObject({
            * (bytes, or byte-size string like "2mb"). Set to 0 to disable.
            */
           forceFlushTranscriptBytes: NonNegativeByteSizeSchema.optional(),
-          /**
-           * Also write durable factual experience and decisions as a self-contained
-           * knowledge-base article during the same pre-compaction flush, in addition to
-           * the agent's own memory note. Behavioral rules and corrections keep going to
-           * the agent's memory as before. Silent; the knowledge base is the owner's, so
-           * the article is written only when `dir` resolves to a folder.
-           */
-          knowledgeArticle: z
-            .strictObject({
-              /** Write the pre-compaction knowledge-base article (default: true when `dir` is set). */
-              enabled: z.boolean().optional(),
-              /**
-               * Absolute path (or one starting with `~/`) of the knowledge-base folder the
-               * articles are written under. Unset leaves the article write off.
-               */
-              dir: z.string().optional(),
-              /**
-               * Subfolder of `dir` the flush writes new articles into (default: "inbox"). The flush
-               * is create-only and confined to this subfolder: it only creates new article files
-               * there and never edits or overwrites an existing file, so curated notes elsewhere in
-               * the knowledge base are protected. Merging articles into the main base is left to the
-               * reviewable seasonal review.
-               */
-              inboxSubdir: z.string().optional(),
-            })
-            .optional(),
         })
         .optional(),
       /**
