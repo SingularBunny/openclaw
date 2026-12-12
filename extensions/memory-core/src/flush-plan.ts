@@ -61,12 +61,8 @@ function expandHome(dir: string): string {
 const DEFAULT_KNOWLEDGE_ARTICLE_INBOX = "inbox";
 
 /** Resolve the optional create-only knowledge-base inbox folder from the memory-flush config. */
-function resolveKnowledgeArticleDir(
-  defaults:
-    | { knowledgeArticle?: { enabled?: boolean; dir?: string; inboxSubdir?: string } }
-    | undefined,
-): string | undefined {
-  const ka = defaults?.knowledgeArticle;
+type KnowledgeArticleConfig = { enabled?: boolean; dir?: string; inboxSubdir?: string };
+function resolveKnowledgeArticleDir(ka: KnowledgeArticleConfig | undefined): string | undefined {
   if (!ka || ka.enabled === false) {
     return undefined;
   }
@@ -96,6 +92,9 @@ export function buildMemoryFlushPlan(
     cfg?: OpenClawConfig;
     nowMs?: number;
     contextWindowTokens?: number;
+    /** Fork (N29): knowledge-article config resolved by the plugin from its own config
+     * (plugins.entries.<id>.config.knowledgeArticle); falls back to the legacy core path. */
+    knowledgeArticle?: KnowledgeArticleConfig;
   } = {},
 ): MemoryFlushPlan | null {
   const nowMs = resolveMemoryCoreNowMs(params.nowMs);
@@ -127,7 +126,9 @@ export function buildMemoryFlushPlan(
   const dateStamp = formatMemoryDreamingDay(nowMs, userTimezone);
   const relativePath = `memory/${dateStamp}.md`;
 
-  const auxCreateOnlyDir = resolveKnowledgeArticleDir(defaults);
+  const auxCreateOnlyDir = resolveKnowledgeArticleDir(
+    params.knowledgeArticle ?? defaults?.knowledgeArticle,
+  );
   const basePrompt = DEFAULT_MEMORY_FLUSH_PROMPT.replaceAll("YYYY-MM-DD", dateStamp);
   const baseSystemPrompt = DEFAULT_MEMORY_FLUSH_SYSTEM_PROMPT.replaceAll("YYYY-MM-DD", dateStamp);
   const prompt = auxCreateOnlyDir

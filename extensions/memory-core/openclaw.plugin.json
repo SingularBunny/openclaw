@@ -84,6 +84,15 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
+      "knowledgeArticle": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": { "type": "boolean", "default": true },
+          "dir": { "type": "string" },
+          "inboxSubdir": { "type": "string" }
+        }
+      },
       "memoryPolicy": {
         "type": "object",
         "additionalProperties": false,

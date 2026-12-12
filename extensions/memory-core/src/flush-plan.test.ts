@@ -75,4 +75,20 @@ describe("buildMemoryFlushPlan", () => {
     expect(disabled?.auxCreateOnlyDir).toBeUndefined();
     expect(disabled?.prompt).not.toMatch(/knowledge base/i);
   });
+
+  it("reads the knowledge-article config injected from the plugin's own config (N29)", () => {
+    // The plugin resolves knowledgeArticle from plugins.entries.<id>.config and injects it;
+    // this path works without any legacy agents.defaults.compaction.memoryFlush core config.
+    const plan = buildMemoryFlushPlan({ knowledgeArticle: { dir: "/srv/kb" }, nowMs: NOON_UTC });
+    expect(plan?.auxCreateOnlyDir).toBe(path.join("/srv/kb", "inbox"));
+  });
+
+  it("prefers the injected plugin config over the legacy core path (N29)", () => {
+    const plan = buildMemoryFlushPlan({
+      knowledgeArticle: { dir: "/new/kb" },
+      cfg: flushCfg({ dir: "/old/kb" }),
+      nowMs: NOON_UTC,
+    });
+    expect(plan?.auxCreateOnlyDir).toBe(path.join("/new/kb", "inbox"));
+  });
 });

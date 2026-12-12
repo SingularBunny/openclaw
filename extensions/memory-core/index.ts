@@ -343,7 +343,19 @@ export default definePluginEntry({
         });
         return [...(context ? buildMemoryPromptSection(params) : []), ...projectInstruction];
       },
-      flushPlanResolver: buildMemoryFlushPlan,
+      flushPlanResolver: (resolverParams) => {
+        // Fork (N29): the knowledge-article config lives in THIS plugin's own config
+        // (plugins.entries.<id>.config.knowledgeArticle). Pass it to the plan; when absent,
+        // buildMemoryFlushPlan falls back to the legacy agents.defaults.compaction.memoryFlush
+        // path, so configs keep working until they migrate.
+        const entry = resolverParams.cfg?.plugins?.entries?.[api.id] as
+          | { config?: { knowledgeArticle?: { enabled?: boolean; dir?: string; inboxSubdir?: string } } }
+          | undefined;
+        const knowledgeArticle = entry?.config?.knowledgeArticle;
+        return buildMemoryFlushPlan(
+          knowledgeArticle ? { ...resolverParams, knowledgeArticle } : resolverParams,
+        );
+      },
       runtime: memoryRuntime,
       publicArtifacts: {
         async listArtifacts(params) {
