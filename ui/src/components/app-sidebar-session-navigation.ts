@@ -214,6 +214,7 @@ export abstract class AppSidebarSessionNavigationElement extends AppSidebarBase 
     sortMode: this.effectiveSessionSortMode(),
     owners: this.selectedAgentSessionResult()?.owners,
     createdOrder: this.sessionProjection.createdOrder,
+    statusFilter: this.sessionsStatusFilter,
   });
 
   sessionPeopleSortAvailable(): boolean {

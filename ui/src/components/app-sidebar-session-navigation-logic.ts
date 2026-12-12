@@ -25,6 +25,7 @@ import {
 import { resolveSessionRenameValue } from "../lib/session-rename.ts";
 import { isSessionRunStateActive } from "../lib/session-run-state.ts";
 import {
+  compareSessionRowsByArchivedAt,
   compareSessionRowsByUpdatedAt,
   filterVisibleSessionRows,
   resolveSessionNavigation,
@@ -62,6 +63,7 @@ type SidebarSessionSortOptions = {
   sortMode: SidebarSessionSortMode;
   owners: SessionsListResult["owners"];
   createdOrder: ReadonlyMap<string, number>;
+  statusFilter?: SidebarSessionStatusFilter;
 };
 
 export function createSidebarSessionRowsComparator(
@@ -73,6 +75,11 @@ export function createSidebarSessionRowsComparator(
     // An unset agent selection can resolve through navigation itself. Empty
     // and single-row projections must not ask for sort facts before sorting.
     const input = (options ??= readOptions());
+    // The archived view is ordered by archive recency so a just-archived chat (often an
+    // accident) sits at the top and is easy to find and restore, whatever the sort mode (N31).
+    if (input.statusFilter === "archived") {
+      return compareSessionRowsByArchivedAt(a, b);
+    }
     if (input.sortMode !== "people") {
       return input.sortMode === "updated"
         ? compareSessionRowsByUpdatedAt(a, b)

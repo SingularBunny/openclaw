@@ -48,6 +48,7 @@ export { DEFAULT_SESSION_LIST_QUERY, SESSIONS_PAGE_DEFAULT_LIMIT } from "./sessi
 export { reconcileSessionRunTerminal, type SessionRunTerminal } from "./session-run-terminal.ts";
 export { resolveSessionKey } from "./navigation.ts";
 export {
+  compareSessionRowsByArchivedAt,
   compareSessionRowsByUpdatedAt,
   filterSessionRows,
   filterVisibleSessionRows,

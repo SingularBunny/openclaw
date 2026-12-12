@@ -212,6 +212,18 @@ export function compareSessionRowsByUpdatedAt(a: GatewaySessionRow, b: GatewaySe
   return updatedDiff !== 0 ? updatedDiff : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
 
+/** Archived view ordering: the most recently archived session first, so a chat that was
+ * just archived (by accident or on purpose) sits at the top of the Archived list and is
+ * easy to find and restore. Falls back to the default ordering for ties and for rows that
+ * carry no archive timestamp (e.g. age-retention rows whose updatedAt was not bumped). */
+export function compareSessionRowsByArchivedAt(
+  a: GatewaySessionRow,
+  b: GatewaySessionRow,
+): number {
+  const archivedDiff = (b.archivedAt ?? 0) - (a.archivedAt ?? 0);
+  return archivedDiff !== 0 ? archivedDiff : compareSessionRowsByUpdatedAt(a, b);
+}
+
 export function resolveSessionNavigation(input: SessionNavigationInput) {
   const currentSessionKey = resolveSessionKey(input.sessionKey, input.hello);
   const defaultAgentId = resolveUiSelectedGlobalAgentId({
@@ -248,7 +260,12 @@ export function resolveSessionNavigation(input: SessionNavigationInput) {
     showCron: input.showCron,
     showSystem: input.showSystem,
     archivedFilter: input.archivedFilter,
-  }).toSorted(input.compareSessions ?? compareSessionRowsByUpdatedAt);
+  }).toSorted(
+    input.compareSessions ??
+      (input.archivedFilter === "archived"
+        ? compareSessionRowsByArchivedAt
+        : compareSessionRowsByUpdatedAt),
+  );
   // The sidebar is the session list, not a recent-session preview. Keep every
   // active row in its sorted slot so selecting a session never reshuffles or
   // hides another one behind a separate route.

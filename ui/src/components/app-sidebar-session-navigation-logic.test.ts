@@ -121,6 +121,24 @@ describe("sidebar session sort modes", () => {
     owner: ownerId ? { actor: { type: "human", id: ownerId } } : undefined,
   });
 
+  it("orders the archived view by archive recency, overriding the sort mode (N31)", () => {
+    const rows: GatewaySessionRow[] = [
+      // Archived long ago but updated recently: its high updatedAt must not float it up.
+      { key: "stale", kind: "direct", archived: true, archivedAt: 100, updatedAt: 999, createdAt: 999 },
+      // Just archived: belongs at the top so an accidental archive is easy to restore.
+      { key: "fresh", kind: "direct", archived: true, archivedAt: 200, updatedAt: 1, createdAt: 1 },
+    ];
+    const sorted = rows.toSorted(
+      createSidebarSessionRowsComparator(() => ({
+        sortMode: "updated",
+        createdOrder: new Map(),
+        owners: undefined,
+        statusFilter: "archived",
+      })),
+    );
+    expect(sorted.map((r) => r.key)).toEqual(["fresh", "stale"]);
+  });
+
   it("sorts timestamped sessions newest-first ahead of legacy sessions", () => {
     const rows = [
       row("old-stamped", 100),

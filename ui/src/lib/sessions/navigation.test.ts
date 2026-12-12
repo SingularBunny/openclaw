@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isSystemCreatedSessionRow } from "../../../../src/shared/session-list-visibility.ts";
 import type { GatewaySessionRow } from "../../api/types.ts";
 import {
+  compareSessionRowsByArchivedAt,
   compareSessionRowsByUpdatedAt,
   resolveSessionNavigation,
   visibleSessionMatches,
@@ -197,6 +198,32 @@ describe("resolveSessionNavigation", () => {
     });
   });
 
+  it("orders the archived view by archive recency, not by last update (N31)", () => {
+    const navigation = navigate(
+      [
+        // Archived long ago but touched recently: a high updatedAt must NOT float it up.
+        session("stale-archive", { archived: true, archivedAt: 100, updatedAt: 999 }),
+        // Just archived: belongs at the top so an accidental archive is easy to find.
+        session("just-archived", { archived: true, archivedAt: 200, updatedAt: 50 }),
+      ],
+      { sessionKey: "unknown", archivedFilter: "archived" },
+    );
+
+    expect(keys(navigation)).toEqual(["agent:main:just-archived", "agent:main:stale-archive"]);
+  });
+
+  it("keeps the active view ordered by last update, not archive time (N31)", () => {
+    const navigation = navigate(
+      [
+        session("older-update", { updatedAt: 100, archivedAt: 999 }),
+        session("newer-update", { updatedAt: 200, archivedAt: 1 }),
+      ],
+      { sessionKey: "unknown", archivedFilter: "active" },
+    );
+
+    expect(keys(navigation)).toEqual(["agent:main:newer-update", "agent:main:older-update"]);
+  });
+
   it("keeps every active chat in addition to pinned sessions", () => {
     const pinnedSessions = roster("pinned", 10, 100, { pinned: true });
     const recentSessions = roster("recent", 10, 1_000);
@@ -277,4 +304,20 @@ it("breaks updatedAt ties by key, matching the gateway list order", () => {
   const rows = ["zeta", "alpha", "mid"].map((name) => session(name, { updatedAt: null }));
   const sorted = rows.toSorted(compareSessionRowsByUpdatedAt).map((row) => row.key);
   expect(sorted).toEqual(["agent:main:alpha", "agent:main:mid", "agent:main:zeta"]);
+});
+
+it("compareSessionRowsByArchivedAt puts the newest archive first, falling back on ties (N31)", () => {
+  const rows = [
+    session("earlier", { archived: true, archivedAt: 100, updatedAt: 999 }),
+    session("tie-older-update", { archived: true, archivedAt: 200, updatedAt: 1 }),
+    session("tie-newer-update", { archived: true, archivedAt: 200, updatedAt: 10 }),
+  ];
+  const sorted = rows.toSorted(compareSessionRowsByArchivedAt).map((row) => row.key);
+  // The two archivedAt=200 rows tie, so the default updatedAt-desc fallback orders them;
+  // "earlier" (archivedAt=100) is last despite its high updatedAt.
+  expect(sorted).toEqual([
+    "agent:main:tie-newer-update",
+    "agent:main:tie-older-update",
+    "agent:main:earlier",
+  ]);
 });
