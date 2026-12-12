@@ -154,9 +154,6 @@ export const AcpxPluginConfigSchema = z.strictObject({
         args: z.array(z.string({ error: "args must be an array of strings" })).optional(),
         /** Fork: probe the agent's account usage (balance, plan) with one of its slash commands. */
         usage: AcpxAgentUsageSchema.optional(),
-        /** Fork (N29): default working folder for this agent's spawned ACP sessions (moved here
-         * from the core agents.entries.<id>.acp.cwd); an explicit --cwd still wins. */
-        cwd: nonEmptyTrimmedString("agents.<id>.cwd must be a non-empty string").optional(),
       }),
     )
     .optional(),

@@ -42,17 +42,7 @@ export function resolveConfiguredAcpSpawnCwd(
   if (!agentId) {
     return undefined;
   }
-  // Fork (N29): the per-agent ACP cwd moved into the acpx plugin's own config
-  // (plugins.entries.acpx.config.agents.<id>.cwd); read it first and fall back to the legacy
-  // core path (agents.entries.<id>.acp.cwd) so un-migrated configs still work.
-  const acpxAgents = (
-    cfg?.plugins?.entries?.acpx as
-      | { config?: { agents?: Record<string, { cwd?: string } | undefined> } }
-      | undefined
-  )?.config?.agents;
-  const configured = normalizeOptionalString(
-    acpxAgents?.[agentId]?.cwd ?? resolveAgentEntry(cfg, agentId)?.acp?.cwd,
-  );
+  const configured = normalizeOptionalString(resolveAgentEntry(cfg, agentId)?.acp?.cwd);
   return configured ? resolveUserPath(configured) : undefined;
 }
 
@@ -76,13 +66,13 @@ export async function resolveRuntimeCwdForAcpSpawn(params: {
       const stat = await fs.stat(params.configuredCwd);
       if (!stat.isDirectory()) {
         throw new Error(
-          `ACP working folder ${params.configuredCwd} (configured ACP working folder for agent ${params.agentId ?? "<id>"}) is not a directory.`,
+          `ACP working folder ${params.configuredCwd} (agents.entries.${params.agentId ?? "<id>"}.acp.cwd) is not a directory.`,
         );
       }
     } catch (error) {
       if (isMissingPathError(error)) {
         throw new Error(
-          `ACP working folder ${params.configuredCwd} (configured ACP working folder for agent ${params.agentId ?? "<id>"}) does not exist.`,
+          `ACP working folder ${params.configuredCwd} (agents.entries.${params.agentId ?? "<id>"}.acp.cwd) does not exist.`,
           { cause: error },
         );
       }
