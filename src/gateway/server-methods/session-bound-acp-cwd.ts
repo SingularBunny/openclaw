@@ -49,7 +49,17 @@ export async function resolveBoundAcpSessionCwd(params: {
 
 /** The agent's `agents.entries.<id>.acp.cwd`, where its ACP sessions start without `--cwd`. */
 export function resolveAgentAcpSpawnCwd(cfg: OpenClawConfig, agentId: string): string | undefined {
-  const configured = resolveAgentEntry(cfg, agentId)?.acp?.cwd?.trim();
+  // Fork (N29): the per-agent ACP cwd moved into the acpx plugin's own config
+  // (plugins.entries.acpx.config.agents.<id>.cwd); read it first and fall back to the legacy
+  // core path (agents.entries.<id>.acp.cwd) so un-migrated configs still work.
+  const acpxAgents = (
+    cfg?.plugins?.entries?.acpx as
+      | { config?: { agents?: Record<string, { cwd?: string } | undefined> } }
+      | undefined
+  )?.config?.agents;
+  const configured = (
+    acpxAgents?.[agentId]?.cwd ?? resolveAgentEntry(cfg, agentId)?.acp?.cwd
+  )?.trim();
   return configured ? resolveUserPath(configured) : undefined;
 }
 
