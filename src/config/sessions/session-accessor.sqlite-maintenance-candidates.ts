@@ -28,6 +28,8 @@ const maintenanceFields = [
   "pendingFinalDelivery",
   "chatType",
   "delivery",
+  // Durable-human-conversation protection (operator/channel chats) reads provenance.
+  "createdVia",
 ];
 
 function maintenanceCandidates(database: Pick<OpenClawAgentDatabase, "db">) {

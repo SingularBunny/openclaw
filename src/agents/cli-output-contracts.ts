@@ -24,7 +24,13 @@ export type CliTerminalFailure =
   // The backend ended the turn on purpose without a reply (hook stop, aborted
   // tools, budget). Keeping the CLI's own `terminal_reason` here is what lets
   // consumers name the cause instead of reporting a transport-shaped failure.
-  | { reason: "turn_stopped"; terminalReason: string; stopReason?: string };
+  | { reason: "turn_stopped"; terminalReason: string; stopReason?: string }
+  // Fork (N36): the provider's safeguards flagged the session on policy grounds and
+  // refused to answer terminally (e.g. Claude Code's AUP block). The CLI delivers it
+  // as a "successful" result whose text is the refusal, so it would otherwise read as
+  // a normal reply; classifying it reply-less routes it through the run-failure notice
+  // and its "Choose another model" recovery instead of showing the raw policy text.
+  | { reason: "content_flagged" };
 
 export type CliTerminalInterruption = {
   reason: "aborted" | "timeout";

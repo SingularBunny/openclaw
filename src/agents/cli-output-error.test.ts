@@ -169,6 +169,37 @@ describe("parseCliJsonl errors", () => {
     },
   );
 
+  describe("terminal content/policy flag (N36)", () => {
+    const aupText =
+      "Claude Opus 5.5's safeguards flagged this session (https://www.anthropic.com/legal/aup). " +
+      "Claude Code can't respond to your last message with Claude Opus 5.5. " +
+      "Try rephrasing the request in a new session or change your model.";
+
+    it("treats a terminal AUP safeguard flag as a reply-less run failure, not an answer", () => {
+      const result = parseClaude(
+        resultFrame({
+          subtype: "success",
+          is_error: false,
+          session_id: "session-aup",
+          result: aupText,
+        }),
+      );
+      expectOutput(result, {
+        sessionId: "session-aup",
+        errorText: aupText,
+        terminalFailure: { reason: "content_flagged" },
+      });
+    });
+
+    it("keeps an ordinary reply that merely mentions the AUP URL as text", () => {
+      const text = "You can read the usage policy at anthropic.com/legal/aup whenever you like.";
+      const result = parseClaude(
+        resultFrame({ subtype: "success", is_error: false, session_id: "session-mention", result: text }),
+      );
+      expectOutput(result, { sessionId: "session-mention", text });
+    });
+  });
+
   it("does not apply Claude terminal semantics to an explicit Gemini dialect", () => {
     const result = parseCliJsonl(
       JSON.stringify({

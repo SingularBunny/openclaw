@@ -60,6 +60,24 @@ describe("pruneStaleEntries", () => {
     );
   });
 
+  it("protects operator- and channel-created conversation chats from age-retention, but not dashboard widgets", () => {
+    const stale = Date.now() - 31 * DAY_MS;
+    const store = makeStore([
+      ["agent:main:catalog-import:human", makeEntry(stale, "human-chat", { createdVia: "operator" })],
+      ["agent:main:inbound:peer", makeEntry(stale, "inbound-chat", { createdVia: "channel" })],
+      ["agent:main:dashboard:widget", makeEntry(stale, "dashboard", { createdVia: "operator" })],
+      ["agent:main:subagent:worker", makeEntry(stale, "synthetic", { createdVia: "operator" })],
+    ]);
+    pruneStaleEntries(store, 30 * DAY_MS, { log: false });
+    // Human conversation surfaces (Control UI / Claude Desktop, inbound messages) survive age-retention.
+    expect(store["agent:main:catalog-import:human"]?.archivedAt).toBeUndefined();
+    expect(store["agent:main:inbound:peer"]?.archivedAt).toBeUndefined();
+    // Ephemeral dashboard widgets still age out even when operator-created.
+    expect(store["agent:main:dashboard:widget"]).toMatchObject({ archiveReason: "age-retention" });
+    // Synthetic automation sessions are still pruned outright.
+    expect(store["agent:main:subagent:worker"]).toBeUndefined();
+  });
+
   it("preserves a pin until removed, then archives the same identity", () => {
     const now = Date.now();
     const original = { ...makeEntry(now - 31 * DAY_MS), pinnedAt: now - DAY_MS };

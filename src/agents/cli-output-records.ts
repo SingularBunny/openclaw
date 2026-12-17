@@ -263,9 +263,30 @@ const CLAUDE_TURN_STOP_REASONS = new Set([
   "budget_exhausted",
 ]);
 
+// Fork (N36): the terminal signature of a provider policy/safeguard refusal that the CLI
+// delivers as a "successful" result. Both halves are required so an ordinary answer that merely
+// cites the policy URL is not misread as a refusal: the AUP link AND a terminal-refusal phrase.
+const CLAUDE_CONTENT_FLAG_URL_RE = /anthropic\.com\/legal\/aup/iu;
+const CLAUDE_CONTENT_FLAG_PHRASE_RE =
+  /safeguards?\s+flagged\s+this\s+session|can'?t\s+respond\s+to\s+your\s+last\s+message/iu;
+
+function isClaudeTerminalContentFlag(resultText: string): boolean {
+  return (
+    CLAUDE_CONTENT_FLAG_URL_RE.test(resultText) && CLAUDE_CONTENT_FLAG_PHRASE_RE.test(resultText)
+  );
+}
+
 function readClaudeTerminalFailure(
   parsed: Record<string, unknown>,
 ): CliTerminalFailure | undefined {
+  // A policy/safeguard flag arrives as a success-shaped result whose text is the refusal; catch it
+  // before the normal-answer guards below treat that text as a delivered reply.
+  if (parsed.type === "result" && !collectExplicitCliErrorText(parsed)) {
+    const resultText = unwrapNestedCliResultText(collectCliText(parsed.result)).trim();
+    if (isClaudeTerminalContentFlag(resultText)) {
+      return { reason: "content_flagged" };
+    }
+  }
   const subtype = typeof parsed.subtype === "string" ? parsed.subtype.trim() : "";
   const terminalReason =
     typeof parsed.terminal_reason === "string" ? parsed.terminal_reason.trim() : "";
@@ -338,6 +359,14 @@ function resolveCliTerminalErrorText(
   const explicit = collectExplicitCliErrorText(parsed);
   if (explicit || !terminalFailure) {
     return explicit;
+  }
+  if (terminalFailure.reason === "content_flagged") {
+    // Surface the provider's own policy/refusal wording as the failure text so the run-failure
+    // notice shows what happened; fall back to a neutral line if the result text is unexpectedly bare.
+    return (
+      unwrapNestedCliResultText(collectCliText(parsed.result)).trim() ||
+      "The model's safeguards flagged this session and it did not answer."
+    );
   }
   return terminalFailure.reason === "turn_stopped"
     ? describeClaudeTurnStop(terminalFailure)

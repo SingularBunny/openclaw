@@ -384,6 +384,27 @@ function isProtectedExternalConversationSessionKey(sessionKey: string): boolean 
   );
 }
 
+function isDashboardSessionKey(sessionKey: string): boolean {
+  return parseAgentSessionKey(sessionKey)?.rest.startsWith("dashboard:") === true;
+}
+
+// Operator- and channel-created chats are durable human conversation surfaces: the Control UI,
+// Claude Desktop, and inbound external messages. They must survive age/count retention the same
+// way external delivery chats do, otherwise ordinary local chats silently vanish from the active
+// tree after `pruneAfter` days of inactivity. Synthetic automation keys are rejected earlier by
+// the synthetic check; ephemeral dashboard widgets are excluded here so the dedicated dashboard
+// phase can still age them out.
+function isDurableHumanConversationEntry(
+  sessionKey: string,
+  entry: SessionEntry | undefined,
+): boolean {
+  const createdVia = entry?.createdVia;
+  if (createdVia !== "operator" && createdVia !== "channel") {
+    return false;
+  }
+  return !isDashboardSessionKey(sessionKey);
+}
+
 function isPrimarySessionMaintenanceKey(sessionKey: string): boolean {
   if (normalizeLowercaseStringOrEmpty(sessionKey) === "global") {
     return true;
@@ -416,7 +437,10 @@ function isProtectedSessionMaintenanceEntry(
   const chatType = normalizeLowercaseStringOrEmpty(
     entry?.chatType ?? sessionDeliveryOrigin(entry)?.chatType,
   );
-  return chatType === "group" || chatType === "channel" || chatType === "thread";
+  if (chatType === "group" || chatType === "channel" || chatType === "thread") {
+    return true;
+  }
+  return isDurableHumanConversationEntry(sessionKey, entry);
 }
 
 type SessionMaintenanceEntryParams = {

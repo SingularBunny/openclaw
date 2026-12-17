@@ -15,7 +15,7 @@ import type { InternalSessionEntry } from "./types.js";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const fixture = useTempSessionsFixture("openclaw-sqlite-cap-archive-");
 
-it("persists reasons and caps the least-recently-touched active row after dashboard archival", async () => {
+it("protects the operator-created chat while capping the active rows after dashboard archival", async () => {
   const storePath = fixture.storePath();
   const now = Date.now();
   const scope = (key: string) => ({ sessionKey: `agent:main:${key}`, storePath });
@@ -76,23 +76,27 @@ it("persists reasons and caps the least-recently-touched active row after dashbo
       closeOpenClawAgentDatabaseByPath(database.path);
     }
   });
-  expect(result).toMatchObject({ archived: 3, capArchived: 1, capped: 1, pruned: 0 });
+  expect(result).toMatchObject({ archived: 3, capArchived: 2, capped: 2, pruned: 0 });
+  // The operator-created chat is a durable human surface (N35): age-retention and the active
+  // cap both skip it, and its metadata stays intact.
   expect(load("ordinary:aged")).toMatchObject({
     ...preservedMetadata,
     sessionId: "ordinary-aged",
     updatedAt: now - 40 * DAY_MS,
-    archivedAt: expect.any(Number),
-    archiveReason: "age-retention",
   });
-  expect(load("ordinary:aged")?.archivedBy).toBeUndefined();
+  expect(load("ordinary:aged")?.archivedAt).toBeUndefined();
   expect(load("dashboard:stale")).toMatchObject({
     archivedAt: expect.any(Number),
     archiveReason: "stale-dashboard",
   });
+  // With the protected chat off the victim list, the cap falls on both touched rows.
   expect(load("ordinary:least-recently-touched")).toMatchObject({
     archivedAt: expect.any(Number),
     archiveReason: "active-session-cap",
   });
-  expect(load("ordinary:recently-touched")?.archivedAt).toBeUndefined();
+  expect(load("ordinary:recently-touched")).toMatchObject({
+    archivedAt: expect.any(Number),
+    archiveReason: "active-session-cap",
+  });
   expect(load("ordinary:trigger")?.archivedAt).toBeUndefined();
 });
