@@ -17,6 +17,7 @@ import {
 } from "../agents/tool-result-error.js";
 import { isAutomationsToolName } from "../agents/tools/automations-tool-name.js";
 import type { McpLoopbackToolCallOutcome } from "./mcp-http.loopback-runtime.js";
+import { compactExecToolResultContent } from "./mcp-http.exec-compaction.js";
 import {
   MCP_LOOPBACK_SERVER_NAME,
   MCP_LOOPBACK_SERVER_VERSION,
@@ -243,10 +244,30 @@ export async function handleMcpJsonRpc(params: {
           result,
           failureKind ? (extractToolErrorMessage(result) ?? "Tool execution failed") : undefined,
         );
+        // N44: for claude-cli (loopback MCP bridge) the agent tool-result middleware chain is
+        // otherwise never run, so noisy exec/process output reaches the model uncompacted. Run it
+        // here — at fresh-result production, before serialization and before claude-cli's history —
+        // which is prompt-cache safe. Off by default (OPENCLAW_EXEC_RESULT_COMPACTION=1), falls back
+        // to the untouched original on any error. Only the client-visible content is affected:
+        // copyInternalToolResultState and isError stay bound to the original result.
+        const resultForClient = await compactExecToolResultContent({
+          toolName,
+          toolCallId,
+          args: executedToolArgs,
+          cwd: typeof executedToolArgs.workdir === "string" ? executedToolArgs.workdir : undefined,
+          isError: failureKind !== undefined,
+          result,
+          ctx: {
+            agentId: params.hookContext?.agentId,
+            sessionId: params.hookContext?.sessionId,
+            sessionKey: params.hookContext?.sessionKey,
+            runId: params.hookContext?.runId,
+          },
+        });
         return copyInternalToolResultState(
           result,
           jsonRpcResult(id, {
-            content: normalizeToolCallContent(result),
+            content: normalizeToolCallContent(resultForClient),
             isError: failureKind !== undefined,
           }),
         );
