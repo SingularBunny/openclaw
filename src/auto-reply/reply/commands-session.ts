@@ -21,6 +21,8 @@ import { extractDeliveryInfo } from "../../config/sessions.js";
 import { logVerbose } from "../../globals.js";
 import { getSessionBindingService } from "../../infra/outbound/session-binding-service.js";
 import type { SessionBindingRecord } from "../../infra/outbound/session-binding-service.js";
+import { resolveAgentIdFromSessionKey } from "../../routing/session-key.js";
+import { buildExplicitSessionBindInput } from "./commands-session-bind.js";
 import {
   clearRestartSentinelIfRevision,
   formatDoctorNonInteractiveHint,
@@ -60,8 +62,9 @@ const SESSION_DURATION_OFF_VALUES = new Set(["off", "disable", "disabled", "none
 const SESSION_ACTION_IDLE = "idle";
 const SESSION_ACTION_MAX_AGE = "max-age";
 const SESSION_ACTION_UNBIND = "unbind";
+const SESSION_ACTION_BIND = "bind";
 const SESSION_COMMAND_USAGE =
-  "Usage: /session idle <duration|off> | /session max-age <duration|off> | /session unbind (example: /session idle 24h)";
+  "Usage: /session idle <duration|off> | /session max-age <duration|off> | /session unbind | /session bind <sessionKey> (example: /session idle 24h)";
 
 async function buildRestartCommandSentinel(
   params: HandleCommandsParams,
@@ -305,7 +308,8 @@ export const handleSessionCommand: CommandHandler = defineAuthorizedTextCommand(
     if (
       (action !== SESSION_ACTION_IDLE &&
         action !== SESSION_ACTION_MAX_AGE &&
-        action !== SESSION_ACTION_UNBIND) ||
+        action !== SESSION_ACTION_UNBIND &&
+        action !== SESSION_ACTION_BIND) ||
       (action === SESSION_ACTION_UNBIND && tokens.length > 1)
     ) {
       return sessionCommandReply(SESSION_COMMAND_USAGE);
@@ -316,6 +320,56 @@ export const handleSessionCommand: CommandHandler = defineAuthorizedTextCommand(
       return sessionCommandReply(
         "⚠️ /session commands must be run inside a bindable conversation.",
       );
+    }
+
+    // N45: explicitly bind this conversation to an EXISTING session (e.g. a stable cron root),
+    // gated by session.threadBindings.allowExplicitSessionBind. Handled before the
+    // "not currently bound" check below, since this is what creates the binding.
+    if (action === SESSION_ACTION_BIND) {
+      const targetKeyRaw = tokens.slice(1).join(" ");
+      const senderId = normalizeOptionalString(params.command.senderId) ?? "";
+      const built = buildExplicitSessionBindInput({
+        enabled: Boolean(params.cfg.session?.threadBindings?.allowExplicitSessionBind),
+        targetSessionKey: targetKeyRaw,
+        conversation: bindingContext,
+        senderId,
+        agentId: resolveAgentIdFromSessionKey(targetKeyRaw.trim(), params.agentId),
+      });
+      if (!built.ok) {
+        return sessionCommandReply(built.error);
+      }
+      const bindService = getSessionBindingService();
+      const capabilities = bindService.getCapabilities({
+        channel: bindingContext.channel,
+        accountId: bindingContext.accountId,
+      });
+      if (!capabilities.adapterAvailable || !capabilities.bindSupported) {
+        return sessionCommandReply(
+          `⚠️ Conversation bindings are unavailable for ${bindingContext.channel}.`,
+        );
+      }
+      const existing = await bindService.resolveByConversationAsync(bindingContext);
+      const existingBoundBy = normalizeOptionalString(existing?.metadata?.boundBy) ?? "";
+      if (
+        existing &&
+        existingBoundBy &&
+        existingBoundBy !== "system" &&
+        senderId &&
+        senderId !== existingBoundBy
+      ) {
+        return sessionCommandReply(`⚠️ Only ${existingBoundBy} can rebind this conversation.`);
+      }
+      try {
+        params.command.assertOwnerCurrent?.();
+        await bindService.bind(built.input);
+        return sessionCommandReply(
+          `✅ This conversation is now bound to ${built.input.targetSessionKey}; messages here go to that session.`,
+        );
+      } catch (error) {
+        return sessionCommandReply(
+          `⚠️ Failed to bind this conversation: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
     // Detaching only needs the binding service; not every binding adapter offers
     // lifecycle updates (for example, generic current-conversation bindings).

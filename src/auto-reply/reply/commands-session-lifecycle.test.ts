@@ -304,7 +304,7 @@ describe("/session conversation bindings", () => {
     hoisted.resolveBinding.mockReturnValue(threadBinding());
     const result = await handleSessionCommand(threadParams(`/session ${action}`), true);
     expect(result?.reply?.text).toBe(
-      "Usage: /session idle <duration|off> | /session max-age <duration|off> | /session unbind (example: /session idle 24h)",
+      "Usage: /session idle <duration|off> | /session max-age <duration|off> | /session unbind | /session bind <sessionKey> (example: /session idle 24h)",
     );
     expect(hoisted.unbind).not.toHaveBeenCalled();
     expect(hoisted.setThreadIdle).not.toHaveBeenCalled();

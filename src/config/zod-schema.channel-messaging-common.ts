@@ -32,6 +32,10 @@ export const ChannelThreadBindingsSchema = z.strictObject({
   maxAgeHours: z.number().nonnegative().optional(),
   spawnSessions: z.boolean().optional(),
   defaultSpawnContext: z.enum(["isolated", "fork"]).optional(),
+  // N45: allow the explicit user command `/session bind <sessionKey>` to attach the current
+  // conversation to an EXISTING session (e.g. a stable cron root). Off by default. Ephemeral
+  // per-run cron keys stay unbindable regardless.
+  allowExplicitSessionBind: z.boolean().optional(),
 });
 export const ChannelStreamingPreviewSchema = z.strictObject({
   chunk: BlockStreamingChunkSchema.optional(),
