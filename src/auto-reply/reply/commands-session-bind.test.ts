@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildExplicitSessionBindInput } from "./commands-session-bind.js";
+import { buildExplicitSessionBindInput, extractSessionBindTargetKey } from "./commands-session-bind.js";
 import type { ConversationRef } from "../../infra/outbound/session-binding.types.js";
 
 const conversation: ConversationRef = {
@@ -57,5 +57,35 @@ describe("buildExplicitSessionBindInput", () => {
       expect(r.input.targetSessionKey).toBe("agent:main:main");
       expect(r.input.metadata?.boundBy).toBe("unknown");
     }
+  });
+});
+
+describe("extractSessionBindTargetKey", () => {
+  // Regression: in a group the normalized command body has the agent id stripped to a space, so a
+  // key that contains the current agent id (agent:<id>:cron:<job>) became agent: :cron:<job> and
+  // threw "Malformed agent session key". Reading the key from the raw body keeps it intact.
+  it("reads the full session key from the raw body, preserving an agent id inside the key", () => {
+    expect(
+      extractSessionBindTargetKey("/session bind agent:demo:cron:ce18c1ed-0096-4297-b66c"),
+    ).toBe("agent:demo:cron:ce18c1ed-0096-4297-b66c");
+  });
+
+  it("handles the /session@bot form used in groups", () => {
+    expect(extractSessionBindTargetKey("/session@mybot bind agent:demo:cron:abc")).toBe(
+      "agent:demo:cron:abc",
+    );
+  });
+
+  it("trims surrounding and internal extra whitespace around the key", () => {
+    expect(extractSessionBindTargetKey("   /session   bind   agent:demo:main  ")).toBe(
+      "agent:demo:main",
+    );
+  });
+
+  it("returns '' for non-bind /session commands and empty input", () => {
+    expect(extractSessionBindTargetKey("/session idle 24h")).toBe("");
+    expect(extractSessionBindTargetKey("/session unbind")).toBe("");
+    expect(extractSessionBindTargetKey("")).toBe("");
+    expect(extractSessionBindTargetKey(undefined)).toBe("");
   });
 });

@@ -51,3 +51,17 @@ export function buildExplicitSessionBindInput(params: {
     },
   };
 }
+
+const SESSION_BIND_ARG_RE = /^\s*\/session(?:@[^\s]+)?\s+bind\s+([\s\S]+?)\s*$/iu;
+
+/**
+ * The `/session bind <sessionKey>` argument is a structured session key, not prose. In group chats
+ * the command body is run through mention stripping (commands-context), which replaces the agent's
+ * own id with a space — corrupting a key like `agent:<id>:cron:<job>` into `agent: :cron:<job>` when
+ * the current agent id appears inside it, which then throws "Malformed agent session key". Read the
+ * argument from the RAW (non-mention-stripped) body so the key survives. Returns "" when the body is
+ * not a `/session bind` (callers fall back to their token parse).
+ */
+export function extractSessionBindTargetKey(rawBody: string | undefined | null): string {
+  return (rawBody ?? "").match(SESSION_BIND_ARG_RE)?.[1] ?? "";
+}

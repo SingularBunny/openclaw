@@ -22,7 +22,7 @@ import { logVerbose } from "../../globals.js";
 import { getSessionBindingService } from "../../infra/outbound/session-binding-service.js";
 import type { SessionBindingRecord } from "../../infra/outbound/session-binding-service.js";
 import { resolveAgentIdFromSessionKey } from "../../routing/session-key.js";
-import { buildExplicitSessionBindInput } from "./commands-session-bind.js";
+import { buildExplicitSessionBindInput, extractSessionBindTargetKey } from "./commands-session-bind.js";
 import {
   clearRestartSentinelIfRevision,
   formatDoctorNonInteractiveHint,
@@ -326,7 +326,17 @@ export const handleSessionCommand: CommandHandler = defineAuthorizedTextCommand(
     // gated by session.threadBindings.allowExplicitSessionBind. Handled before the
     // "not currently bound" check below, since this is what creates the binding.
     if (action === SESSION_ACTION_BIND) {
-      const targetKeyRaw = tokens.slice(1).join(" ");
+      // Read the session-key argument from the pristine inbound text (ctx.rawText): in groups the
+      // normalized command body — and rawBodyNormalized, which derives from the mention-stripped
+      // triggerBodyNormalized — has the agent id stripped to a space, which corrupts a key that
+      // contains the current agent id (e.g. agent:<id>:cron:<job> → agent: :cron:<job>) and throws
+      // "Malformed agent session key". ctx.rawText is the raw visible text before command-specific
+      // projection, so it keeps the agent id intact. Fall back to the stripped body / token parse
+      // only when rawText is unavailable or not a /session bind.
+      const targetKeyRaw =
+        extractSessionBindTargetKey(params.ctx?.rawText) ||
+        extractSessionBindTargetKey(params.command.rawBodyNormalized) ||
+        tokens.slice(1).join(" ");
       const senderId = normalizeOptionalString(params.command.senderId) ?? "";
       const built = buildExplicitSessionBindInput({
         enabled: Boolean(params.cfg.session?.threadBindings?.allowExplicitSessionBind),
