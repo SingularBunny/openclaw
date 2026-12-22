@@ -56,6 +56,9 @@ function touchCurrentConversationBindingInDatabase(
       return { ...current, metadata: { ...current.metadata, lastActivityAt: input.at } };
     }
     const { idleTimeoutMs, maxAgeMs } = input.accountPolicy;
+    // An explicit user bind (`/session bind`) is durable: activity must never give it an expiry,
+    // and its flag must survive the metadata reconstruction below (isBindingExpired honors it).
+    const explicitUserBound = current.metadata?.explicitUserBound === true;
     const idleExpiresAt = idleTimeoutMs > 0 ? input.at + idleTimeoutMs : undefined;
     const maxAgeExpiresAt = maxAgeMs > 0 ? current.boundAt + maxAgeMs : undefined;
     return {
@@ -65,8 +68,9 @@ function touchCurrentConversationBindingInDatabase(
       conversation,
       status: "active",
       boundAt: current.boundAt,
-      expiresAt:
-        idleExpiresAt != null && maxAgeExpiresAt != null
+      expiresAt: explicitUserBound
+        ? undefined
+        : idleExpiresAt != null && maxAgeExpiresAt != null
           ? Math.min(idleExpiresAt, maxAgeExpiresAt)
           : (idleExpiresAt ?? maxAgeExpiresAt),
       metadata: {
@@ -79,6 +83,7 @@ function touchCurrentConversationBindingInDatabase(
         lastActivityAt: input.at,
         idleTimeoutMs,
         maxAgeMs,
+        ...(explicitUserBound ? { explicitUserBound: true } : {}),
       },
     };
   }).current;

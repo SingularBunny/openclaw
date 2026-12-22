@@ -21,6 +21,7 @@ import {
   unbindGenericCurrentConversationBindings as unbindGeneric,
 } from "./current-conversation-bindings.js";
 import { recordPublications } from "./current-conversation-bindings.test-support.js";
+import { isBindingExpired } from "./current-conversation-bindings.kernel.js";
 import { inspectSessionBindingByConversation } from "./session-binding-service.js";
 import type { SessionBindingRecord } from "./session-binding.types.js";
 
@@ -213,6 +214,42 @@ it("inspects expired ownership without deleting the durable row", async () => {
   // Rewinding exposes whether inspection pruned the existing SQLite row.
   vi.setSystemTime(new Date(1_000_500));
   expect(resolveWorkspace("user:inspection")).not.toBeNull();
+});
+
+it("never treats an explicit user bind as expired, even past its stored expiry", () => {
+  const base = persistedRecord(workspaceConversation("user:pin"), {
+    expiresAt: 1_000,
+    metadata: { explicitUserBound: true },
+  });
+  // Far past the stored expiry: an ordinary binding would be expired here.
+  expect(isBindingExpired(base, 10_000_000)).toBe(false);
+  // Control: the same record without the flag does expire.
+  expect(isBindingExpired({ ...base, metadata: {} }, 10_000_000)).toBe(true);
+});
+
+it("keeps an explicit user bind through long idle (no expiry, no prune)", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(1_000_000));
+  await bindWorkspace("user:explicit", {
+    ttlMs: 1_000,
+    metadata: { explicitUserBound: true },
+  });
+  // 30 days later — far beyond any idle window.
+  vi.setSystemTime(new Date(1_000_000 + 30 * 24 * 60 * 60 * 1000));
+  expect(resolveWorkspace("user:explicit")).not.toBeNull();
+});
+
+it("keeps an explicit user bind alive after an activity touch", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(1_000_000));
+  const bound = await bindWorkspace("user:explicit-touch", {
+    ttlMs: 1_000,
+    metadata: { explicitUserBound: true },
+  });
+  // An inbound activity refreshes the binding (metadata reconstruction path).
+  touchGeneric(bound.bindingId, 1_000_500);
+  vi.setSystemTime(new Date(1_000_000 + 30 * 24 * 60 * 60 * 1000));
+  expect(resolveWorkspace("user:explicit-touch")).not.toBeNull();
 });
 
 it("stores Control UI session-key conversations without a channel plugin", async () => {

@@ -284,6 +284,13 @@ export function buildBindingId(ref: ConversationRef): string {
 }
 
 export function isBindingExpired(record: SessionBindingRecord, now = Date.now()): boolean {
+  // An explicit user bind (`/session bind`) is durable: the user pinned this conversation to a
+  // session on purpose, so idle/max-age expiry must not drop it — only an explicit unbind does.
+  // This is the single chokepoint every resolve/list/prune path funnels through, so honoring the
+  // flag here keeps such a binding alive regardless of any expiry the touch/bind paths stored.
+  if (record.metadata?.explicitUserBound === true) {
+    return false;
+  }
   if (record.expiresAt === undefined) {
     return false;
   }
