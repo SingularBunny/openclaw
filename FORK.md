@@ -284,3 +284,6 @@ live in [aiwb-plugins](https://github.com/SingularBunny/aiwb-plugins).
 - Usage **Savings** section (N52): the Usage dashboard shows counterfactual avoided cost — every model's tokens
   repriced at a fixed reference model (Opus 5.5) against actual spend — presented as an estimate, not realized
   savings; token-level measures (output compaction, truncation) are tracked separately (any model).
+- Active-work counts on /readyz (N53): the authenticated readiness probe adds an `activeWork` object
+  (idle, totalActive, runningAgentTurns, queuedTurns, pendingReplies, cronRuns, mediaRuns) so a
+  pre-restart or pre-build check has a trustworthy in-flight signal instead of grepping the log (any model).

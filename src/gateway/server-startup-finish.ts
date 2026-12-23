@@ -21,6 +21,7 @@ import {
 } from "./config-reload-plan.js";
 import { isCustomPluginUiEnabled } from "./control-ui-plugin-policy.js";
 import { GATEWAY_EVENTS } from "./events.js";
+import { registerGatewayActiveWorkProbe } from "./gateway-active-work-probe.js";
 import {
   indexPluginNodeCapabilitySurfaces,
   reconcileClientPluginNodeCapabilities,
@@ -234,6 +235,9 @@ export async function finishGatewayStartup(params: {
     () => import("./server-work-metrics.js"),
   );
   const activeWorkInspectors = startGatewayActiveWork(runtime, log);
+  // Expose active-work counts on the authenticated /readyz probe for a trustworthy
+  // pre-restart/pre-build in-flight check.
+  registerGatewayActiveWorkProbe(activeWorkInspectors);
   const trackStartupWork = <T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     // Register before starting, without lending the connection scope to long-lived services.
     const operation = Promise.resolve().then(() => run(runtime.connectionWork.signal));

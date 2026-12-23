@@ -4,6 +4,7 @@ import { resolveRuntimeServiceBuildId, resolveRuntimeServiceVersion } from "../v
 import type { AuthRateLimiter } from "./auth-rate-limit.js";
 import { authorizeHttpGatewayConnect } from "./auth.js";
 import type { ResolvedGatewayAuth } from "./auth.js";
+import { readGatewayActiveWorkProbe } from "./gateway-active-work-probe.js";
 import { classifyGatewayProbePath } from "./gateway-http-route-contracts.js";
 import { readPreparedGatewayIngressAttribution } from "./ingress-attribution.js";
 import { isLocalDirectRequest } from "./net.js";
@@ -92,9 +93,16 @@ export async function handleGatewayProbeRequest(
         const result = readiness();
         statusCode = result.ready ? 200 : 503;
         const recentCrashes = includeDetails ? getGatewayRecentCrashes() : [];
+        // Active-work counts give a pre-restart/pre-build check a trustworthy
+        // in-flight signal; only local/authenticated callers see subsystem details.
+        const activeWork = includeDetails ? readGatewayActiveWorkProbe() : undefined;
         body = JSON.stringify(
           includeDetails
-            ? { ...result, ...(recentCrashes.length ? { recentCrashes } : {}) }
+            ? {
+                ...result,
+                ...(activeWork ? { activeWork } : {}),
+                ...(recentCrashes.length ? { recentCrashes } : {}),
+              }
             : { ready: result.ready },
         );
       } else {
