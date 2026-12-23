@@ -34,8 +34,11 @@ function model(
   return { provider, model: name, count: 1, totals: totals({ totalTokens, totalCost }) };
 }
 
-// Fake reference pricing: a flat blended rate of $10 per million tokens on Opus.
-const opusRate = (t: CostUsageTotals): number => (t.totalTokens * 10) / 1_000_000;
+// Fake reference pricing: a flat blended rate of $10 per million tokens on Opus,
+// independent of the originating provider (the provider is passed for parity with
+// production, which resolves the reference model under the row's own provider).
+const opusRate = (_provider: string | undefined, t: CostUsageTotals): number =>
+  (t.totalTokens * 10) / 1_000_000;
 
 describe("computeUsageSavings", () => {
   it("returns undefined when there is no model usage", () => {
@@ -58,6 +61,15 @@ describe("computeUsageSavings", () => {
   it("treats the reference model itself as zero avoidance (no self-reprice)", () => {
     // Opus priced differently than the fake rate must NOT create phantom avoidance.
     const byModel = [model("anthropic", "claude-opus-5-5", 1_000_000, 10)];
+    const result = computeUsageSavings(byModel, [], REFERENCE, opusRate)!;
+    expect(result.byModel[0]!.avoidedCost).toBeCloseTo(0);
+    expect(result.avoidedCost).toBeCloseTo(0);
+  });
+
+  it("matches the reference by model regardless of provider (claude-cli vs anthropic)", () => {
+    // The fleet runs Opus via claude-cli; it must still count as the reference (zero
+    // avoidance), not be repriced against the anthropic reference provider.
+    const byModel = [model("claude-cli", "claude-opus-5-5", 1_000_000, 42)];
     const result = computeUsageSavings(byModel, [], REFERENCE, opusRate)!;
     expect(result.byModel[0]!.avoidedCost).toBeCloseTo(0);
     expect(result.avoidedCost).toBeCloseTo(0);

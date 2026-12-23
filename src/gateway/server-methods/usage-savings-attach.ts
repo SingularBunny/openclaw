@@ -19,16 +19,29 @@ export function attachUsageSavings(
   if (aggregates.byModel.length === 0) {
     return;
   }
-  const referencePricing = resolveModelCostConfig({
-    provider: DEFAULT_USAGE_SAVINGS_REFERENCE.provider,
-    model: DEFAULT_USAGE_SAVINGS_REFERENCE.model,
-    config,
-  });
+  // Reprice a cheaper model at the reference model under that model's OWN provider, so
+  // the counterfactual is the price the fleet would actually have paid (e.g. a haiku
+  // turn on claude-cli is compared with Opus on claude-cli, not on anthropic). Resolved
+  // pricing is memoized per provider.
+  const pricingByProvider = new Map<string, ReturnType<typeof resolveModelCostConfig>>();
+  const referencePricingFor = (provider: string | undefined) => {
+    const key = provider ?? "";
+    if (!pricingByProvider.has(key)) {
+      pricingByProvider.set(
+        key,
+        resolveModelCostConfig({ provider, model: DEFAULT_USAGE_SAVINGS_REFERENCE.model, config }),
+      );
+    }
+    return pricingByProvider.get(key);
+  };
   const savings = computeUsageSavings(
     aggregates.byModel,
     aggregates.modelDaily ?? [],
     DEFAULT_USAGE_SAVINGS_REFERENCE,
-    referencePricing ? (tokens) => calculateUsageCost(tokens, referencePricing).total : () => undefined,
+    (provider, tokens) => {
+      const pricing = referencePricingFor(provider);
+      return pricing ? calculateUsageCost(tokens, pricing).total : undefined;
+    },
   );
   if (savings) {
     aggregates.savings = savings;

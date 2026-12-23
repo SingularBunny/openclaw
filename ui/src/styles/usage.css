@@ -2100,3 +2100,6 @@
 .usage-savings-note--warn {
   color: var(--warn);
 }
+.usage-savings-amount--negative {
+  color: var(--danger);
+}

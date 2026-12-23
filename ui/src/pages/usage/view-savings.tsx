@@ -56,7 +56,14 @@ export function UsageSavingsSection(props: { savings: UsageSavings }) {
 
       <div class="usage-savings-headline">
         <div class="usage-savings-figure">
-          <span class="usage-savings-amount">{formatAnalysisCost(props.savings.avoidedCost)}</span>
+          <span
+            class={[
+              "usage-savings-amount",
+              { "usage-savings-amount--negative": props.savings.avoidedCost < 0 },
+            ]}
+          >
+            {formatAnalysisCost(props.savings.avoidedCost)}
+          </span>
           <span class="usage-savings-caption">{t("usage.savings.fromModelTiering")}</span>
         </div>
         <div class="usage-savings-figure usage-savings-figure--muted">

@@ -51,15 +51,20 @@ function modelKey(provider?: string, model?: string): string {
  * baseline (reference model) is an assumption chosen up front, before any results are
  * seen, and surfaced to the reader rather than hidden.
  *
- * @param priceAtReference prices a token bucket at the reference model; returns
- *   undefined when reference pricing is unavailable, in which case that model claims
- *   no avoidance and `pricingComplete` becomes false.
+ * The reference is matched by MODEL alone: a model run under any provider (e.g. Opus
+ * via `claude-cli` vs `anthropic`) is already the reference and claims zero avoidance.
+ * Each cheaper model is repriced at the reference model under ITS OWN provider, so the
+ * counterfactual price is the one the fleet would actually have paid.
+ *
+ * @param priceAtReference prices a token bucket at the reference model under the given
+ *   provider; returns undefined when that reference pricing is unavailable, in which
+ *   case the model claims no avoidance and `pricingComplete` becomes false.
  */
 export function computeUsageSavings(
   byModel: readonly SessionModelUsage[],
   modelDaily: readonly SessionDailyModelUsage[],
   reference: UsageSavingsReference,
-  priceAtReference: (tokens: CostUsageTotals) => number | undefined,
+  priceAtReference: (provider: string | undefined, tokens: CostUsageTotals) => number | undefined,
 ): UsageSavings | undefined {
   if (byModel.length === 0) {
     return undefined;
@@ -73,13 +78,13 @@ export function computeUsageSavings(
 
   for (const entry of byModel) {
     const actualCost = entry.totals.totalCost;
-    const isReference = entry.provider === reference.provider && entry.model === reference.model;
+    const isReference = entry.model === reference.model;
     let referenceCost: number;
     if (isReference) {
       // Repricing the reference model at itself is a no-op; never invent self-avoidance.
       referenceCost = actualCost;
     } else {
-      const priced = priceAtReference(entry.totals);
+      const priced = priceAtReference(entry.provider, entry.totals);
       if (priced === undefined) {
         pricingComplete = false;
         referenceCost = actualCost;
