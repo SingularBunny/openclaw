@@ -3,6 +3,7 @@ import type { Command } from "commander";
 import { formatDocsLink } from "../../../packages/terminal-core/src/links.js";
 import { colorize, isRich, theme } from "../../../packages/terminal-core/src/theme.js";
 import type { HealthSummary } from "../../commands/health.js";
+import type { GatewayMaintenanceStatus } from "../../gateway/server-methods/maintenance-mode.js";
 import type { CostUsageSummary } from "../../infra/session-cost-usage.js";
 import type { DiagnosticStabilitySnapshot } from "../../logging/diagnostic-stability.js";
 import { defaultRuntime } from "../../runtime.js";
@@ -19,6 +20,7 @@ import { formatHelpExamples } from "../help-format.js";
 import { parseOptionalPositiveInteger } from "../parse-positive-integer.js";
 import { parseTimeoutMsWithFallback } from "../parse-timeout.js";
 import { setCommandJsonMode } from "../program/json-mode.js";
+import { activeWorkExceedsLimit, renderGatewayActiveWork } from "./active-work-format.js";
 import type { GatewayDiscoverOpts } from "./discover.js";
 import { gatewayAction } from "./gateway-action.js";
 import { isGatewayMachineOutput } from "./output-mode.js";
@@ -200,6 +202,7 @@ export function registerGatewayCli(program: Command) {
           `\n${theme.heading("Examples:")}\n${formatHelpExamples([
             ["openclaw gateway run", "Run the gateway in the foreground."],
             ["openclaw gateway status", "Show service status plus connectivity/capability."],
+            ["openclaw gateway active-work --max 0", "Fail if any turn is running (pre-restart gate)."],
             ["openclaw gateway auth-token --show", "Reveal the shared token interactively."],
             ["openclaw gateway discover", "Find local and wide-area gateway beacons."],
             ["openclaw gateway stability", "Show recent stability diagnostics."],
@@ -389,6 +392,37 @@ export function registerGatewayCli(program: Command) {
             }
           }
         }, undefined),
+      ),
+  );
+
+  gatewayCallOpts(
+    gateway
+      .command("active-work")
+      .description("Show running turns and active work for a safe pre-restart/pre-build check")
+      .option("--max <n>", "Exit non-zero when active work exceeds this non-negative count")
+      .action(
+        gatewayAction(async (opts, command) => {
+          const rpcOpts = resolveGatewayRpcOptionsWithLocalPort(opts, command);
+          const status = (await callGatewayReadOnlyCli(
+            "gateway.maintenance.status",
+            rpcOpts,
+          )) as GatewayMaintenanceStatus;
+          await printGatewayResult(rpcOpts.json, status, (rich) =>
+            renderGatewayActiveWork(status, rich),
+          );
+          if (opts.max !== undefined) {
+            const raw = String(opts.max).trim();
+            if (!/^\d+$/.test(raw)) {
+              throw new Error(`Invalid --max. Use a non-negative integer. Received: "${opts.max}".`);
+            }
+            if (activeWorkExceedsLimit(status.activeWork, Number(raw))) {
+              throw new Error(
+                `Gateway busy: active work ${status.activeWork} exceeds ${raw}` +
+                  (status.blockers.length ? ` (${status.blockers.join("; ")})` : ""),
+              );
+            }
+          }
+        }, "Gateway active-work failed"),
       ),
   );
 

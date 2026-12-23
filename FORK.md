@@ -290,3 +290,6 @@ live in [aiwb-plugins](https://github.com/SingularBunny/aiwb-plugins).
 - Usage **Unit economics** section (N52 Tier 2-a): the Usage dashboard shows cost per session and the
   blended price per 1M tokens with a daily trend — the FinOps efficiency lens over all economy measures,
   computed from existing aggregates with no new instrumentation (any model).
+- `openclaw gateway active-work` CLI (N53 companion): prints the gateway's running turns / active work (via the
+  gateway.maintenance.status RPC) with `--max <n>` to exit non-zero when busy — a reliable pre-restart/pre-build
+  gate that journal-grep heuristics miss (any model).
