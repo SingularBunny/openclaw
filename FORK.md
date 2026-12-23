@@ -287,3 +287,6 @@ live in [aiwb-plugins](https://github.com/SingularBunny/aiwb-plugins).
 - Active-work counts on /readyz (N53): the authenticated readiness probe adds an `activeWork` object
   (idle, totalActive, runningAgentTurns, queuedTurns, pendingReplies, cronRuns, mediaRuns) so a
   pre-restart or pre-build check has a trustworthy in-flight signal instead of grepping the log (any model).
+- Usage **Unit economics** section (N52 Tier 2-a): the Usage dashboard shows cost per session and the
+  blended price per 1M tokens with a daily trend — the FinOps efficiency lens over all economy measures,
+  computed from existing aggregates with no new instrumentation (any model).

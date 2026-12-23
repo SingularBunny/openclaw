@@ -270,6 +270,14 @@ const enUsage = {
       note: "Token-level savings (output compaction, truncation) are not price-tiering and are measured separately.",
       incomplete: "Reference pricing was unavailable for some models — the estimate is partial.",
     },
+    unitEconomics: {
+      title: "Unit economics",
+      subtitle: "Cost per unit of work — the efficiency trend across all measures, from actual spend",
+      perSession: "per session",
+      perMTok: "per 1M tokens",
+      trend: "Price per 1M tokens over time",
+      note: "{tokens} tokens in range. Lower is more efficient (cheaper models, fewer tokens per turn).",
+    },
   },
 } satisfies TranslationMap;
 

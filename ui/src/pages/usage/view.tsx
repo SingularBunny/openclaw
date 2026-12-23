@@ -30,6 +30,7 @@ import { renderCostWindowComparison, renderFilterChips, UsageInsights } from "./
 import { UsageQueryFilter } from "./view-query-filter.tsx";
 import { UsageSavingsSection } from "./view-savings.tsx";
 import { SessionsCard } from "./view-sessions-card.tsx";
+import { UsageUnitEconomics } from "./view-unit-economics.tsx";
 
 registerEnglishCatalog(registerUsageEnglish);
 
@@ -629,9 +630,13 @@ function UsageView(props: UsageProps & { loading: boolean; read: UsageRead }) {
                 )}
               </Show>
             </div>
-            <Show when={activeAggregates().savings}>
-              {(savings) => <UsageSavingsSection savings={savings()} />}
-            </Show>
+            <Show when={activeAggregates().savings}>{(s) => <UsageSavingsSection savings={s()} />}</Show>
+            <UsageUnitEconomics
+              daily={activeAggregates().daily}
+              totalCost={displayTotals()?.totalCost ?? 0}
+              totalTokens={displayTotals()?.totalTokens ?? 0}
+              sessionCount={displaySessionCount()}
+            />
             <UsageCreators
               groups={activeAggregates().byCreator ?? []}
               selectedKey={props.filters.creatorKey}
