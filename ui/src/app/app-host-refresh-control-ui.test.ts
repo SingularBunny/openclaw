@@ -3,6 +3,7 @@
 import { gatewayCredentialScope } from "@openclaw/gateway-client/browser";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
+import { registerControlUiReloadGuard } from "./document-reload-guard.ts";
 import { setAvatarGatewayOrigin } from "../lib/identity-avatar-context.ts";
 import { createShellOwner } from "./app-host-solid.test-support.ts";
 import { subscribeBootRecordChanges } from "./boot-record.ts";
@@ -118,4 +119,20 @@ it("carries the browser handoff through a manual shell refresh", async () => {
     pendingBootstrapProfile: "owner",
     location: { hash: "" },
   });
+});
+
+it("still respects an active memory guard outside the reload-required phase", async () => {
+  // The reload-required bypass is scoped to a build mismatch; everywhere else an
+  // in-progress memory guard must keep blocking the manual refresh.
+  expect(store.gateway.snapshot.phase).not.toBe("reload-required");
+  const { shell } = createRefreshShell(store.gateway);
+  const release = registerControlUiReloadGuard(
+    () => false,
+    () => {},
+  );
+  onTestFinished(release);
+  const refresh = shell.refreshControlUi();
+  probe.resolve(new Response(null, { status: 200 }));
+  await expect(refresh).resolves.toBe(false);
+  expect(replace).not.toHaveBeenCalled();
 });

@@ -438,6 +438,10 @@ export class ShellOwner
     }
     return retryStaleChunkReloadWhenReachable({
       timeoutMs: 0,
+      // A build-mismatch (reload-required) strands the inert app behind in-progress
+      // memory work so neither auto- nor manual reload fires; an explicit recovery
+      // click overrides the memory guard. App-update refreshes keep respecting it.
+      bypassReloadGuard: context.gateway.snapshot.phase === "reload-required",
       ...createGatewayControlUiReloadOptions(
         context.gateway,
         () => this.context === context && context.overlays.snapshot.controlUiRefreshRequired,

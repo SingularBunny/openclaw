@@ -300,6 +300,10 @@ const REACHABLE_WAIT_INTERVAL_MS = 1_000;
 
 type ReachableReloadDeps = StaleChunkReloadDeps & {
   timeoutMs?: number;
+  // An explicit recovery from the reload-required phase bypasses the memory-work
+  // guard: the app is already inert and the click is the consent that guard awaits.
+  // Live ownership and document reachability stay enforced.
+  bypassReloadGuard?: boolean;
 };
 
 async function waitForReachableControlUiDocument(
@@ -382,7 +386,12 @@ export function cancelStaleChunkRecovery(
   }
 }
 
-/** User-initiated retry may bypass the automatic build guard, but never live ownership. */
+/**
+ * User-initiated retry may bypass the automatic build guard, but never live ownership.
+ * An explicit reload-required recovery may additionally bypass the memory-work guard
+ * (bypassReloadGuard): staying is strictly worse once the app is inert and reconnect
+ * is permanently paused, and the click is the consent the guard waits for.
+ */
 export async function retryStaleChunkReloadWhenReachable(
   deps: ReachableReloadDeps = {},
 ): Promise<boolean> {
@@ -390,13 +399,16 @@ export async function retryStaleChunkReloadWhenReachable(
   // successful one retires the shared target before the automatic wait can reload.
   const storage = deps.storage === undefined ? getSafeSessionStorage() : deps.storage;
   const storageIdentity = storage ?? unavailableStorage;
+  // Short-circuit so a bypass never calls canReloadControlUiDocument(true) — that would
+  // fire the guard's onBlocked callback for a block we are deliberately overriding.
+  const memoryGuardOk = () => deps.bypassReloadGuard === true || canReloadControlUiDocument(true);
   if (
     !(await waitForReachableControlUiDocument(
       deps,
-      () => deps.canReload?.() !== false && canReloadControlUiDocument(true),
+      () => deps.canReload?.() !== false && memoryGuardOk(),
     )) ||
     deps.canReload?.() === false ||
-    !canReloadControlUiDocument(true)
+    !memoryGuardOk()
   ) {
     return false;
   }

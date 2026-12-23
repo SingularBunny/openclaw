@@ -249,6 +249,47 @@ describe("document reload ownership", () => {
       releaseSecond();
     }
   });
+
+  it("lets an explicit bypass retry reload past a memory guard, still honoring ownership", async () => {
+    stubDocumentFetch(
+      new Response(null, { status: 200 }),
+      new Response(null, { status: 200 }),
+    );
+    const reload = vi.fn();
+    const onBlocked = vi.fn();
+    // A build-mismatch strands the inert app behind in-progress memory work; an
+    // explicit recovery click is the consent the guard waits for.
+    const release = registerControlUiReloadGuard(() => false, onBlocked);
+    try {
+      // Live ownership still gates the reload even when the memory guard is bypassed.
+      await expect(
+        retryStaleChunkReloadWhenReachable({
+          reload,
+          storage: memoryStorage(),
+          timeoutMs: 0,
+          bypassReloadGuard: true,
+          canReload: () => false,
+        }),
+      ).resolves.toBe(false);
+      expect(reload).not.toHaveBeenCalled();
+
+      // Bypass + owned: the memory guard no longer blocks the explicit reload.
+      await expect(
+        retryStaleChunkReloadWhenReachable({
+          reload,
+          storage: memoryStorage(),
+          timeoutMs: 0,
+          bypassReloadGuard: true,
+          canReload: () => true,
+        }),
+      ).resolves.toBe(true);
+      expect(reload).toHaveBeenCalledOnce();
+      // Bypassed, not merely overridden: the guard is never asked to report a block.
+      expect(onBlocked).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
 });
 
 describe("scheduleStaleChunkReload", () => {
