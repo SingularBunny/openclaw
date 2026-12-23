@@ -1,4 +1,5 @@
 import type { SessionCreatedActor } from "../../packages/gateway-protocol/src/schema/sessions-row.js";
+import type { UsageSavings } from "./usage-savings.js";
 import type { SessionSystemPromptReport } from "../config/sessions/types.js";
 import type {
   CostUsageSummary,
@@ -109,6 +110,8 @@ export type SessionsUsageAggregates = {
     toolCalls: number;
     errors: number;
   }>;
+  /** Counterfactual monetary avoidance from model tiering; present only when reference pricing was supplied. */
+  savings?: UsageSavings;
 };
 
 export type SessionsUsageResult = {

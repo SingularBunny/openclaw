@@ -281,3 +281,6 @@ live in [aiwb-plugins](https://github.com/SingularBunny/aiwb-plugins).
 - UI ports onto upstream's Solid rewrite: chat command items join the header menu through its session actions; the folder
   menu, Show more, automation Runs header and Claude login hint follow upstream's sidebar menus, catalog renderer and
   run-failure notice (any model).
+- Usage **Savings** section (N52): the Usage dashboard shows counterfactual avoided cost — every model's tokens
+  repriced at a fixed reference model (Opus 5.5) against actual spend — presented as an estimate, not realized
+  savings; token-level measures (output compaction, truncation) are tracked separately (any model).

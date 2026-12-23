@@ -28,6 +28,7 @@ import { SessionDetailPanel } from "./view-details.tsx";
 import { UsageHeatmap } from "./view-heatmap.tsx";
 import { renderCostWindowComparison, renderFilterChips, UsageInsights } from "./view-overview.tsx";
 import { UsageQueryFilter } from "./view-query-filter.tsx";
+import { UsageSavingsSection } from "./view-savings.tsx";
 import { SessionsCard } from "./view-sessions-card.tsx";
 
 registerEnglishCatalog(registerUsageEnglish);
@@ -628,6 +629,9 @@ function UsageView(props: UsageProps & { loading: boolean; read: UsageRead }) {
                 )}
               </Show>
             </div>
+            <Show when={activeAggregates().savings}>
+              {(savings) => <UsageSavingsSection savings={savings()} />}
+            </Show>
             <UsageCreators
               groups={activeAggregates().byCreator ?? []}
               selectedKey={props.filters.creatorKey}

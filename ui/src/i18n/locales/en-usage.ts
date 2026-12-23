@@ -257,6 +257,19 @@ const enUsage = {
       fri: "Fri",
       sat: "Sat",
     },
+    savings: {
+      title: "Savings",
+      subtitle:
+        "Avoided-cost estimate · counterfactual: the same work on {model} · an estimate, not realized spend",
+      avoidedCost: "Avoided cost",
+      fromModelTiering: "Avoided by running cheaper models",
+      shareOfBaseline: "of the {model} baseline, actually paid",
+      actualVsReference: "Actual {actual} · all on {model} would be {reference}",
+      cumulative: "Cumulative avoided cost",
+      byModel: "By model",
+      note: "Token-level savings (output compaction, truncation) are not price-tiering and are measured separately.",
+      incomplete: "Reference pricing was unavailable for some models — the estimate is partial.",
+    },
   },
 } satisfies TranslationMap;
 

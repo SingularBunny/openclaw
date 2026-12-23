@@ -51,6 +51,7 @@ import { loadUsageStatusStaleWhileRevalidate } from "./models-auth-status-usage-
 import { respondError } from "./response.js";
 import type { GatewayRequestHandlers } from "./types.js";
 import { formatDateLabel, resolveDayBucket } from "./usage-date-range.js";
+import { attachUsageSavings } from "./usage-savings-attach.js";
 import {
   createUsageOverviewReporter,
   withVisibleUsageOverviewRows,
@@ -636,6 +637,9 @@ export const usageHandlers: GatewayRequestHandlers = {
       if (partial && "overview" in slice) {
         slice.overview.queryWarnings.push(partial.message);
       }
+      // Counterfactual savings, attached on the final slice so every production path —
+      // worker report, inline report, and the direct overview — carries it.
+      attachUsageSavings(slice.aggregates, config);
       getAsyncWorkSignal()?.throwIfAborted();
       respond(true, {
         ...slice,
