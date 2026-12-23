@@ -44,6 +44,10 @@ describe("buildMemoryFlushPlan", () => {
     expect(plan?.prompt).toMatch(/new/i);
     expect(plan?.prompt).toMatch(/never (edit|overwrite|change)/i);
     expect(plan?.systemPrompt).toMatch(/knowledge[- ]base/i);
+    // It explicitly preserves research: external sources (with URLs) and own investigations.
+    expect(plan?.prompt).toMatch(/research/i);
+    expect(plan?.prompt).toMatch(/\bURL\b|source/i);
+    expect(plan?.prompt).toMatch(/investigation|analys/i);
   });
 
   it("honors a custom inbox subfolder and expands ~/", () => {

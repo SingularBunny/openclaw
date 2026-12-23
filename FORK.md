@@ -293,3 +293,7 @@ live in [aiwb-plugins](https://github.com/SingularBunny/aiwb-plugins).
 - `openclaw gateway active-work` CLI (N53 companion): prints the gateway's running turns / active work (via the
   gateway.maintenance.status RPC) with `--max <n>` to exit non-zero when busy — a reliable pre-restart/pre-build
   gate that journal-grep heuristics miss (any model).
+- Memory-flush knowledge articles now preserve RESEARCH explicitly (N23 enhancement): the pre-compaction
+  knowledge-article prompt (all models, extensions/memory-core flush-plan) tells the model to save every
+  external source consulted with its working URL and its own investigations/findings, so research is not
+  dropped or summarized without attribution (any model). Mirrored in the claude-cli PreCompact hook.

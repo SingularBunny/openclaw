@@ -81,9 +81,12 @@ function knowledgeArticlePromptLine(dir: string): string {
   return [
     `Also capture durable factual experience, outcomes, and decisions as new, self-contained`,
     `knowledge-base articles under ${dir} — one article per topic, each understandable on its own`,
-    "without this chat. Only CREATE new files there; never edit, overwrite, or change an existing",
-    "file, and write nothing outside that folder. Keep behavioral rules, preferences, and",
-    "corrections in the memory note, not here.",
+    "without this chat. Explicitly include RESEARCH: every external source you consulted",
+    "(articles, studies, standards, documentation, web pages) with its working source URL, and",
+    "your own investigations or analyses and what they found — keep the link so each finding stays",
+    "verifiable; a research finding saved without its source is not worth keeping. Only CREATE new",
+    "files there; never edit, overwrite, or change an existing file, and write nothing outside that",
+    "folder. Keep behavioral rules, preferences, and corrections in the memory note, not here.",
   ].join(" ");
 }
 
