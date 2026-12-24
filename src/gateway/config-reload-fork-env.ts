@@ -17,7 +17,8 @@
  * - OPENCLAW_MEDIA_MODEL_OVERRIDE: on the next image or pdf tool call;
  * - OPENCLAW_CHAT_UPLOAD_MAX_MB: on the next file upload;
  * - OPENCLAW_LIMIT_WRAPUP_PERCENT: on the next usage report of a provider;
- * - OPENCLAW_LIMIT_CONTINUE: when the limit of a held chat resets.
+ * - OPENCLAW_LIMIT_CONTINUE: when the limit of a held chat resets;
+ * - OPENCLAW_CLI_MAX_LIVE_SESSIONS: on the next warm CLI live-session capacity check.
  */
 export const FORK_HOT_ENV_VARS = [
   "OPENCLAW_WORKER_PENDING_TASKS",
@@ -41,6 +42,7 @@ export const FORK_HOT_ENV_VARS = [
   "OPENCLAW_CHAT_UPLOAD_MAX_MB",
   "OPENCLAW_LIMIT_WRAPUP_PERCENT",
   "OPENCLAW_LIMIT_CONTINUE",
+  "OPENCLAW_CLI_MAX_LIVE_SESSIONS",
 ] as const;
 
 /** Both config spellings: `env.vars.<NAME>` and the `env.<NAME>` shorthand. */

@@ -38,10 +38,24 @@ export function resolveConfiguredSubagentRunTimeoutSeconds(params: {
   cfg: OpenClawConfig;
   runTimeoutSeconds?: number;
 }) {
-  return resolveNonNegativeIntegerOption(
-    params.runTimeoutSeconds,
-    resolveNonNegativeIntegerOption(params.cfg.agents?.defaults?.subagents?.runTimeoutSeconds, 0),
+  // Fork (N59): the configured subagent runTimeoutSeconds is a FLOOR + default, not merely the
+  // value used when a spawn omits its own. A per-spawn value below the floor is raised to it, so an
+  // install can centrally guarantee heavy children enough time; a spawn asking for 0 (unlimited) or
+  // for more than the floor keeps its own choice. An omitted spawn gets the configured default
+  // (0 = no timeout, unchanged) when no floor is set.
+  const configuredFloor = resolveNonNegativeIntegerOption(
+    params.cfg.agents?.defaults?.subagents?.runTimeoutSeconds,
+    0,
   );
+  const requested = params.runTimeoutSeconds;
+  if (typeof requested !== "number" || !Number.isFinite(requested) || requested < 0) {
+    return configuredFloor;
+  }
+  const normalized = Math.floor(requested);
+  if (normalized === 0) {
+    return 0;
+  }
+  return configuredFloor > 0 ? Math.max(normalized, configuredFloor) : normalized;
 }
 
 export async function resolveSubagentModelAndThinkingPlan(params: {
