@@ -26,6 +26,7 @@ import {
   getCliLiveSessionApprovalGrants,
   getCliLiveSessionGeneration,
   hasCliLiveSession,
+  resolveMaxLiveSessions,
   restartCliLiveSession,
 } from "./cli-live-session-registry.js";
 import { settlePreparedCliRun } from "./cli-run-settlement.js";
@@ -744,7 +745,19 @@ describe("generic plugin-owned live session registry", () => {
     expect(original.close).toHaveBeenCalledOnce();
   });
 
+  it("resolves the warm-session ceiling from OPENCLAW_CLI_MAX_LIVE_SESSIONS, else a high default", () => {
+    vi.stubEnv("OPENCLAW_CLI_MAX_LIVE_SESSIONS", "");
+    expect(resolveMaxLiveSessions()).toBe(64);
+    vi.stubEnv("OPENCLAW_CLI_MAX_LIVE_SESSIONS", "24");
+    expect(resolveMaxLiveSessions()).toBe(24);
+    for (const bad of ["0", "-5", "abc", "16.5"]) {
+      vi.stubEnv("OPENCLAW_CLI_MAX_LIVE_SESSIONS", bad);
+      expect(resolveMaxLiveSessions()).toBe(64);
+    }
+  });
+
   it("evicts an idle owner at capacity and fails closed when every owner is active", async () => {
+    vi.stubEnv("OPENCLAW_CLI_MAX_LIVE_SESSIONS", "16");
     const owners = [];
     for (let index = 0; index < 16; index += 1) {
       owners.push(await registeredOwner({ idle: index === 0 }));

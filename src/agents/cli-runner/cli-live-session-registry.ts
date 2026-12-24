@@ -13,10 +13,27 @@ import { createCliFailoverError } from "./exit-error.js";
 import { cliBackendLog } from "./log.js";
 import type { PreparedCliRunContext } from "./types.js";
 
-const MAX_LIVE_SESSIONS = 16;
+// Fork (N58): the warm-process count is a backstop, not the real limiter — host memory is
+// (ensureCliLiveSessionMemory below). A single-owner install running many chats alongside cron
+// automations and subagents needs far more than the old fixed 16, so the ceiling is a high
+// default, tunable per install via OPENCLAW_CLI_MAX_LIVE_SESSIONS without a rebuild.
+const DEFAULT_MAX_LIVE_SESSIONS = 64;
 // A warm session measured ~490 MiB RSS: Claude Code (~200 MiB Linux, ~260 MiB macOS)
 // plus its supervisor helpers, more while it works. Keep room for about two.
 const MIN_FREE_MEMORY_BYTES = 1024 ** 3;
+
+/**
+ * Fork (N58): the warm-session ceiling. OPENCLAW_CLI_MAX_LIVE_SESSIONS overrides the default when
+ * it is a positive integer; any other value (empty, zero, negative, non-numeric) falls back to it.
+ */
+export function resolveMaxLiveSessions(): number {
+  const raw = process.env.OPENCLAW_CLI_MAX_LIVE_SESSIONS;
+  if (raw === undefined || raw.trim() === "") {
+    return DEFAULT_MAX_LIVE_SESSIONS;
+  }
+  const parsed = Number(raw.trim());
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_LIVE_SESSIONS;
+}
 
 type CliLiveSessionOwner = {
   backendId: string;
@@ -194,7 +211,7 @@ function createCapacityError(context: PreparedCliRunContext, message: string, co
 }
 
 function ensureCliLiveSessionCapacity(context: PreparedCliRunContext): void {
-  if (liveSessions.size < MAX_LIVE_SESSIONS) {
+  if (liveSessions.size < resolveMaxLiveSessions()) {
     return;
   }
   for (const { handle } of liveSessions.values()) {
