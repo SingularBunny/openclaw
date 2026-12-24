@@ -11,6 +11,7 @@ import { parseInboundMediaUri } from "../media/inbound-media-uri.js";
 import { readPersistedMediaFacts } from "../media/media-facts.js";
 import { splitMediaFromOutput } from "../media/parse.js";
 import { ASSISTANT_DISPLAY_CONTENT_FIELD } from "../shared/assistant-display-content.js";
+import { extractAssistantFileReferences } from "../shared/assistant-file-references.js";
 import type { resolveAssistantMediaPolicy } from "./assistant-media-policy.js";
 import {
   normalizeAssistantMediaSource,
@@ -22,7 +23,7 @@ import { readSessionMessageByIdAsync } from "./session-transcript-readers.js";
 
 type MediaPolicy = NonNullable<Awaited<ReturnType<typeof resolveAssistantMediaPolicy>>>;
 
-function messageMediaSources(message: unknown): string[] {
+export function messageMediaSources(message: unknown): string[] {
   const record = asOptionalRecord(message);
   if (!record) {
     return [];
@@ -39,6 +40,10 @@ function messageMediaSources(message: unknown): string[] {
       ...(splitMediaFromOutput(extractCanvasShortcodes(text).text, {
         extractAudioDirectives: false,
       }).mediaUrls ?? []),
+      // Fork (N57): a claude-cli agent "sends" a saved file as a file:// path in its reply text.
+      // Surface it as a serveable source so the assistant-media route authorizes it against the
+      // media roots (openAssistantMedia/assertAssociation), letting the UI offer an openable card.
+      ...extractAssistantFileReferences(text).map((reference) => reference.uri),
     );
   };
   if (assistant && typeof content === "string") {
