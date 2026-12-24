@@ -11,6 +11,8 @@ import { resolveSessionDisplayName } from "../../../lib/session-display.ts";
 import { parseAgentSessionKey } from "../../../lib/sessions/session-key.ts";
 import { sessionWorkspaceFileKey } from "../../../lib/sessions/workspace.ts";
 import { showToast } from "../../../lib/toast.ts";
+import { buildAssistantMediaUrl } from "../../../app/assistant-media.ts";
+import { resolveControlUiAuthToken } from "../../../app/control-ui-auth.ts";
 import { isManagedOutgoingMediaSource } from "./chat-message-attachment-availability.ts";
 import { resolveSessionWorkspaceDiff } from "./chat-session-workspace-diff.ts";
 import { workspaceBrowserFilePath } from "./chat-session-workspace-file-content.ts";
@@ -161,11 +163,74 @@ function openFile(
   );
 }
 
+// Fork (N57): a bare absolute host path (no document context) in a chat message is a file the agent
+// saved outside the session workspace — e.g. under ASSISTANT_MEDIA_ROOTS. The workspace reader cannot
+// find it, so clicking the link did nothing. These paths never belong to the workspace.
+const HOST_ABSOLUTE_FILE_PATH_RE = /^(?:[/\\]|~[/\\]|[A-Za-z]:[\\/])/u;
+
+/**
+ * Fork (N57): open a host-absolute file through the authenticated same-origin assistant-media route,
+ * which authorizes the path against the media roots (files outside the roots fail with the Gateway's
+ * own error). The bytes are fetched with the operator session and handed to a new tab as a blob.
+ */
+async function openAssistantMediaHostFile(
+  state: SessionWorkspaceHost,
+  target: WorkspaceFileLinkTarget,
+) {
+  const url = buildAssistantMediaUrl(
+    target.path,
+    state.resourceBasePath ?? "",
+    undefined,
+    {
+      ...(target.sessionKey ? { sessionKey: target.sessionKey } : {}),
+      ...(target.messageEntryId ? { messageId: target.messageEntryId } : {}),
+    },
+    pathDisplayName(target.path),
+  );
+  let blobUrl: string | undefined;
+  try {
+    // The assistant-media route authenticates with the operator's Bearer credential, not a cookie.
+    const token = resolveControlUiAuthToken(state);
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    blobUrl = URL.createObjectURL(await response.blob());
+    const anchor = document.createElement("a");
+    anchor.href = blobUrl;
+    anchor.target = "_blank";
+    anchor.rel = "noopener";
+    anchor.click();
+    // Keep the blob alive long enough for the new tab to claim it, then release.
+    const released = blobUrl;
+    setTimeout(() => URL.revokeObjectURL(released), 60_000);
+  } catch (error) {
+    if (blobUrl) {
+      URL.revokeObjectURL(blobUrl);
+    }
+    showToast({
+      message: t("filePreview.locationFailed", {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+      severity: "error",
+    });
+  }
+}
+
 export function openSessionWorkspaceFile(
   state: SessionWorkspaceHost,
   target: WorkspaceFileLinkTarget,
   disposition?: "pinned" | "preview",
 ) {
+  // Fork (N57): route a workspace-external host file to the assistant-media route; the workspace
+  // reader below only resolves paths inside the session workspace.
+  if (!target.relativeTo && HOST_ABSOLUTE_FILE_PATH_RE.test(target.path)) {
+    void openAssistantMediaHostFile(state, target);
+    return;
+  }
   const document = target.relativeTo;
   const source = document?.sessionFileSource;
   const path = (document?.absolutePath ?? document?.path)?.replaceAll("\\", "/");
