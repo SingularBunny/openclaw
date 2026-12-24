@@ -154,7 +154,10 @@ export function parseMarkdownFileLinkTarget(
   raw: string,
   options?: { authored?: boolean },
 ): { path: string; line: number | null } | null {
-  const target = raw.trim();
+  // Fork (N57): a claude-cli agent "sends" a saved file by writing its `file:///abs/path` in a reply
+  // (often in a code span). Strip the scheme so the absolute path is recognized as a file link; the
+  // workspace-external open routing then serves it through the authenticated media route.
+  const target = raw.trim().replace(/^file:\/\/(?=\/)/iu, "");
   const grammar = options?.authored ? AUTHORED_FILE : SCANNED_FILE;
   if (!grammar.exact.test(target) && !isAllowlistedBareFilename(target, grammar.bare)) {
     return null;
