@@ -6,6 +6,8 @@ import { GatewayProtocolRequestError } from "../../../../packages/gateway-client
 import { ErrorCodes } from "../../../../packages/gateway-protocol/src/index.js";
 import { isSessionWorkStartInvalidatedError } from "../../../config/sessions/work-start-error.js";
 import type { OpenClawConfig } from "../../../config/types.openclaw.js";
+import { readProviderUsageRateLimits } from "../../../infra/provider-usage.rate-limit.js";
+import { resolveUsageLimitPause } from "../../../infra/usage-limit-pause.js";
 import { resolveDeliveryNotSentRetryability } from "../../../infra/delivery-recovery.shared.js";
 import { isPlatformMessageRejectedError } from "../../../infra/outbound/deliver-types.js";
 import {
@@ -133,6 +135,34 @@ export function classifyAnnounceDeliveryError(
             : stateConflict
               ? "requester_state_conflict"
               : undefined);
+  const baseDisposition = hasAnnounceSendEvidence(error)
+    ? "ambiguous"
+    : !isPermanentAnnounceDeliveryError(error) &&
+        ((!reason && facts.requesterSettle === false) ||
+          facts.beforeAdmission ||
+          (reason && facts.replaySafe) ||
+          hasAnnounceErrorMatch(
+            error,
+            (candidate) =>
+              candidate instanceof GatewayProtocolRequestError &&
+              (candidate.retryable ||
+                (facts.requesterSettle === true &&
+                  facts.replaySafe === true &&
+                  candidate.gatewayCode === ErrorCodes.UNAVAILABLE)),
+          ) ||
+          (facts.requesterSettle === true && isSandboxProvisioningError(error)) ||
+          safeAbort ||
+          transcriptConflict ||
+          (!facts.interruption && stateConflict))
+      ? "retryable"
+      : "permanent_failure";
+  // Fork (N55): a usage limit is a transient pause for ANY path, so hold delivery open until the
+  // reset instead of failing permanently or hammering retries. A partial send ("ambiguous") is
+  // never reclassified — resending could duplicate it.
+  const usageLimitPause =
+    baseDisposition === "ambiguous"
+      ? undefined
+      : resolveUsageLimitPause({ error, rateLimits: readProviderUsageRateLimits() });
   return {
     delivered: false,
     path: facts.path ?? "direct",
@@ -141,26 +171,7 @@ export function classifyAnnounceDeliveryError(
       error === undefined && facts.interruption
         ? `completion agent ${facts.interruption === "requester_aborted" ? "was aborted" : "timed out"} before delivering a reply`
         : summarizeDeliveryError(error),
-    disposition: hasAnnounceSendEvidence(error)
-      ? "ambiguous"
-      : !isPermanentAnnounceDeliveryError(error) &&
-          ((!reason && facts.requesterSettle === false) ||
-            facts.beforeAdmission ||
-            (reason && facts.replaySafe) ||
-            hasAnnounceErrorMatch(
-              error,
-              (candidate) =>
-                candidate instanceof GatewayProtocolRequestError &&
-                (candidate.retryable ||
-                  (facts.requesterSettle === true &&
-                    facts.replaySafe === true &&
-                    candidate.gatewayCode === ErrorCodes.UNAVAILABLE)),
-            ) ||
-            (facts.requesterSettle === true && isSandboxProvisioningError(error)) ||
-            safeAbort ||
-            transcriptConflict ||
-            (!facts.interruption && stateConflict))
-        ? "retryable"
-        : "permanent_failure",
+    disposition: usageLimitPause ? "retryable" : baseDisposition,
+    ...(usageLimitPause ? { usageLimitResetAt: usageLimitPause.resetAt } : {}),
   };
 }

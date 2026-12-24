@@ -22,6 +22,20 @@ type DeferredCleanupDecision =
       resumeDelayMs?: number;
     };
 
+/**
+ * Fork (N55): retry just after a usage limit resets, not on the ordinary backoff. The margin
+ * covers clock drift the same way N20's direct-turn hold does.
+ */
+export const USAGE_LIMIT_RESET_MARGIN_MS = 60_000;
+
+/** The reset a usage-limited provider gave for this delivery, while it is still in the future. */
+function activeUsageLimitPauseUntil(entry: SubagentRunRecord, now: number): number | undefined {
+  const resetAt = entry.delivery?.usageLimitResetAt;
+  return typeof resetAt === "number" && Number.isFinite(resetAt) && resetAt > now
+    ? resetAt
+    : undefined;
+}
+
 /** Required-delivery retries renew their window; optional delivery expires from completion. */
 export function resolveAnnounceDeliveryDeadline(
   entry: SubagentRunRecord,
@@ -29,9 +43,13 @@ export function resolveAnnounceDeliveryDeadline(
   expiryMs: number,
 ): number {
   const delivery = entry.expectsCompletionMessage === true ? entry.delivery : undefined;
-  return (
-    delivery?.deadlineAt ?? (delivery?.windowStartedAt ?? entry.execution.endedAt ?? now) + expiryMs
-  );
+  const base =
+    delivery?.deadlineAt ??
+    (delivery?.windowStartedAt ?? entry.execution.endedAt ?? now) + expiryMs;
+  // A usage-limit pause holds the window open until the reset, so the abort timer that reads this
+  // deadline does not expire the delivery while the provider is simply refusing new work.
+  const pausedUntil = activeUsageLimitPauseUntil(entry, now);
+  return pausedUntil === undefined ? base : Math.max(base, pausedUntil + USAGE_LIMIT_RESET_MARGIN_MS);
 }
 
 export function resolveDeferredCleanupDecision(params: {
@@ -47,7 +65,10 @@ export function resolveDeferredCleanupDecision(params: {
   const expiryMs = isCompletionMessageFlow
     ? params.announceCompletionHardExpiryMs
     : params.announceExpiryMs;
+  // A usage-limit pause holds delivery open across the reset: it neither expires nor hammers.
+  const pausedUntil = activeUsageLimitPauseUntil(params.entry, params.now);
   const expiryExceeded =
+    pausedUntil === undefined &&
     params.now >= resolveAnnounceDeliveryDeadline(params.entry, params.now, expiryMs);
   if (isCompletionMessageFlow && params.activeDescendantRuns > 0) {
     if (expiryExceeded) {
@@ -68,9 +89,11 @@ export function resolveDeferredCleanupDecision(params: {
 
   const persistedNextAttemptAt = params.entry.delivery?.nextAttemptAt;
   const nextAttemptAt =
-    typeof persistedNextAttemptAt === "number" && persistedNextAttemptAt > params.now
-      ? persistedNextAttemptAt
-      : params.now + params.resolveAnnounceRetryDelayMs(retryCount);
+    pausedUntil !== undefined
+      ? pausedUntil + USAGE_LIMIT_RESET_MARGIN_MS
+      : typeof persistedNextAttemptAt === "number" && persistedNextAttemptAt > params.now
+        ? persistedNextAttemptAt
+        : params.now + params.resolveAnnounceRetryDelayMs(retryCount);
 
   return {
     kind: "retry",

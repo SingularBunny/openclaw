@@ -105,6 +105,9 @@ export const recordAnnounceDeliveryResult = (
   }
   deliveryState.disposition =
     delivery.disposition ?? (delivery.delivered ? "delivered" : "retryable");
+  // Fork (N55): carry (or clear) the usage-limit reset so the deferred-cleanup decision waits for
+  // it. A delivered or non-limit outcome drops any stale pause so delivery cannot wait forever.
+  deliveryState.usageLimitResetAt = delivery.delivered ? undefined : delivery.usageLimitResetAt;
 };
 
 export const hasPriorRequesterDeliveryMirror = async (

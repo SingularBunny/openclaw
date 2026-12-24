@@ -66,6 +66,8 @@ export type SubagentCompletionDeliveryState = {
   windowStartedAt?: number;
   deadlineAt?: number;
   nextAttemptAt?: number;
+  /** Fork (N55): provider usage limit reset; delivery waits for it instead of expiring/hammering. */
+  usageLimitResetAt?: number;
   suspendedAt?: number;
   suspendedReason?: "expiry" | "permanent_failure";
   dismissedAt?: number;
