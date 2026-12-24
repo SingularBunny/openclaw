@@ -23,7 +23,7 @@ import {
   resolveSessionWorkSubtitle,
 } from "../lib/session-display.ts";
 import { resolveSessionRenameValue } from "../lib/session-rename.ts";
-import { isSessionRunStateActive } from "../lib/session-run-state.ts";
+import { isSessionRowVisuallyActive, isSessionRunStateActive } from "../lib/session-run-state.ts";
 import {
   compareSessionRowsByArchivedAt,
   compareSessionRowsByUpdatedAt,
@@ -185,7 +185,7 @@ export function buildSidebarSessionNavigationState(input: {
     const selfUserId = context?.gateway.snapshot.selfUser?.id;
     const isRunVisuallyActive =
       row.archived !== true &&
-      (context ? context.sessions.isRunVisuallyActive(row) : isSessionRunStateActive(row));
+      (context ? context.sessions.isRunVisuallyActive(row) : isSessionRowVisuallyActive(row));
     const workSession =
       Boolean(row.worktree || row.repository || row.execNode) ||
       context?.sessions.isPreparedWorkSession(row.key) === true;
