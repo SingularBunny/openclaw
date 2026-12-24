@@ -28,23 +28,19 @@ function errorGraph(error: unknown): unknown[] {
   return graph;
 }
 
-function resetFromUsageLimitError(error: unknown, now: number): number | undefined {
-  for (const candidate of errorGraph(error)) {
-    const record = candidate as {
-      code?: unknown;
-      gatewayCode?: unknown;
-      message?: unknown;
-      retryAfterMs?: unknown;
-    };
+/** A provider rejection for reaching a usage/rate limit (not a gateway drain/suspend). */
+export function isUsageLimitError(error: unknown): boolean {
+  return errorGraph(error).some((candidate) => {
+    const record = candidate as { code?: unknown; gatewayCode?: unknown; message?: unknown };
     const code = typeof record.gatewayCode === "string" ? record.gatewayCode : record.code;
-    if (code !== "UNAVAILABLE") {
-      continue;
-    }
     const message = typeof record.message === "string" ? record.message : "";
-    if (!USAGE_LIMIT_MESSAGE.test(message)) {
-      continue;
-    }
-    const retryAfterMs = record.retryAfterMs;
+    return code === "UNAVAILABLE" && USAGE_LIMIT_MESSAGE.test(message);
+  });
+}
+
+function retryHintReset(error: unknown, now: number): number | undefined {
+  for (const candidate of errorGraph(error)) {
+    const retryAfterMs = (candidate as { retryAfterMs?: unknown }).retryAfterMs;
     if (typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
       return now + retryAfterMs;
     }
@@ -52,10 +48,36 @@ function resetFromUsageLimitError(error: unknown, now: number): number | undefin
   return undefined;
 }
 
+function isRejectedUntil(snapshot: RateLimitSnapshot | undefined, now: number): number | undefined {
+  return snapshot?.status === "rejected" &&
+    typeof snapshot.resetAt === "number" &&
+    Number.isFinite(snapshot.resetAt) &&
+    snapshot.resetAt > now
+    ? snapshot.resetAt
+    : undefined;
+}
+
+/** Soonest future reset among providers the live table shows as rejected. */
+function soonestRejectedReset(
+  rateLimits: ReadonlyMap<UsageProviderId, RateLimitSnapshot> | undefined,
+  now: number,
+): number | undefined {
+  let soonest: number | undefined;
+  for (const snapshot of rateLimits?.values() ?? []) {
+    const resetAt = isRejectedUntil(snapshot, now);
+    if (resetAt !== undefined && (soonest === undefined || resetAt < soonest)) {
+      soonest = resetAt;
+    }
+  }
+  return soonest;
+}
+
 /**
  * How long delivery to a usage-limited provider should pause, or undefined when this is not a
- * usage-limit pause. The provider's live "rejected until resetAt" wins; a provider error carrying a
- * retry hint stands in only until that snapshot is recorded. Never returns a reset already past.
+ * usage-limit pause. The named provider's live "rejected until resetAt" wins. Otherwise, when the
+ * error itself confirms a usage limit, the reset comes from the live table (soonest rejected
+ * provider) and, only if nothing is recorded yet, from the error's own retry hint. Never returns a
+ * reset already past.
  */
 export function resolveUsageLimitPause(params: {
   provider?: string;
@@ -65,18 +87,13 @@ export function resolveUsageLimitPause(params: {
 }): UsageLimitPause | undefined {
   const now = params.now ?? Date.now();
   const provider = params.provider ? resolveUsageProviderId(params.provider) : undefined;
-  const snapshot = provider ? params.rateLimits?.get(provider) : undefined;
-  if (
-    snapshot?.status === "rejected" &&
-    typeof snapshot.resetAt === "number" &&
-    Number.isFinite(snapshot.resetAt) &&
-    snapshot.resetAt > now
-  ) {
-    return { resetAt: snapshot.resetAt };
+  const providerReset = isRejectedUntil(provider ? params.rateLimits?.get(provider) : undefined, now);
+  if (providerReset !== undefined) {
+    return { resetAt: providerReset };
   }
-  const fromError = resetFromUsageLimitError(params.error, now);
-  if (fromError !== undefined && fromError > now) {
-    return { resetAt: fromError };
+  if (!isUsageLimitError(params.error)) {
+    return undefined;
   }
-  return undefined;
+  const resetAt = soonestRejectedReset(params.rateLimits, now) ?? retryHintReset(params.error, now);
+  return resetAt !== undefined && resetAt > now ? { resetAt } : undefined;
 }

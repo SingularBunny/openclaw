@@ -44,6 +44,8 @@ export type SubagentAnnounceDeliveryResult = {
   // makes trying a second path unsafe.
   terminal?: boolean;
   disposition?: SubagentAnnounceDeliveryDisposition;
+  /** Fork (N55): provider usage limit reset; delivery waits for it rather than expiring/hammering. */
+  usageLimitResetAt?: number;
   phases?: SubagentAnnounceDispatchPhaseResult[];
 };
 

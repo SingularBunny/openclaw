@@ -80,6 +80,28 @@ describe("resolveUsageLimitPause", () => {
     });
   });
 
+  it("sources the reset from the live rate-limit table when the error has no retry hint", () => {
+    const error = Object.assign(new Error("usage limit reached"), { code: "UNAVAILABLE" });
+    expect(
+      resolveUsageLimitPause({
+        error,
+        rateLimits: rateLimits({ status: "rejected", resetAt: NOW + 2_700_000 }),
+        now: NOW,
+      }),
+    ).toEqual({ resetAt: NOW + 2_700_000 });
+  });
+
+  it("does not pause for a non-limit error even when some provider is rate-limited", () => {
+    const error = new Error("subagent transcript conflict");
+    expect(
+      resolveUsageLimitPause({
+        error,
+        rateLimits: rateLimits({ status: "rejected", resetAt: NOW + 2_700_000 }),
+        now: NOW,
+      }),
+    ).toBeUndefined();
+  });
+
   it("prefers the authoritative snapshot reset over the error's retry hint", () => {
     const error = Object.assign(new Error("usage limit reached"), {
       code: "UNAVAILABLE",
