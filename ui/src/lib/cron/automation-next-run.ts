@@ -1,6 +1,3 @@
-import type { CronJob } from "../../api/types.ts";
-import { isCronJobRunning } from "../cron-status.ts";
-
 /**
  * The scheduling state an automation chat shows next to its name and in its header (N48). Pure, so
  * the resolver can be unit-tested; the component maps this onto i18n/Intl copy.
@@ -10,6 +7,15 @@ export type AutomationNextRun =
   | { kind: "running" }
   | { kind: "paused" }
   | { kind: "none" };
+
+/**
+ * The fields the resolver reads, structural so it accepts both the full `CronJob` (chat header) and
+ * the `CronCompactJob` the sidebar attention store already holds, without a widening cast.
+ */
+export type AutomationNextRunJob = {
+  enabled: boolean;
+  state?: { nextRunAtMs?: number | null; runningAtMs?: number | null } | null;
+};
 
 /**
  * Calendar-day distance in LOCAL time from `nowMs` to `nextRunAtMs`: 0 today, 1 tomorrow, -1
@@ -25,13 +31,14 @@ export function automationNextRunDayOffset(nextRunAtMs: number, nowMs: number): 
 
 /** Resolve what an automation chat should display for its next run; mirrors the hovercard's gating. */
 export function resolveAutomationNextRun(
-  job: CronJob | null | undefined,
+  job: AutomationNextRunJob | null | undefined,
   nowMs: number,
 ): AutomationNextRun {
   if (!job) {
     return { kind: "none" };
   }
-  if (isCronJobRunning(job)) {
+  const runningAtMs = job.state?.runningAtMs;
+  if (typeof runningAtMs === "number" && Number.isFinite(runningAtMs)) {
     return { kind: "running" };
   }
   if (!job.enabled) {
