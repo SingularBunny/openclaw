@@ -791,6 +791,28 @@ describe("openSessionWorkspaceFile", () => {
     await expectUnavailable(state, message);
   });
 
+  it("routes a host-absolute assistant message file link to the assistant-media reader (N57)", async () => {
+    const getFile = vi.fn();
+    const state = createLoadingHost({ getFile });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("hi", { status: 200 }));
+    try {
+      openSessionWorkspaceFile(state, {
+        path: "/home/user/Downloads/n57-open-test.txt",
+        messageEntryId: "m1",
+      });
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+      // The workspace reader is bypassed; the file is served through the media route instead.
+      expect(getFile).not.toHaveBeenCalled();
+      const requestedUrl = String(fetchSpy.mock.calls[0]?.[0]);
+      expect(requestedUrl).toContain("/__openclaw__/assistant-media");
+      expect(requestedUrl).toContain("messageId=m1");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("renders unsupported binary metadata", async () => {
     const preview = await readPreview(
       workspaceFile("build/cache.db", {

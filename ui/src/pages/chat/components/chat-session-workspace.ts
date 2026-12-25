@@ -173,20 +173,36 @@ const HOST_ABSOLUTE_FILE_PATH_RE = /^(?:[/\\]|~[/\\]|[A-Za-z]:[\\/])/u;
  * which authorizes the path against the media roots (files outside the roots fail with the Gateway's
  * own error). The bytes are fetched with the operator session and handed to a new tab as a blob.
  */
-async function openAssistantMediaHostFile(
+/**
+ * Fork (N57): build the assistant-media URL for a host-absolute file link. The route authorizes the
+ * path through its message association (the file:// reference surfaced in messageMediaSources), which
+ * needs the session, the message, and the agent id derived from the session key — without them the
+ * route cannot resolve the message and answers 404.
+ */
+export function buildHostFileMediaUrl(
   state: SessionWorkspaceHost,
   target: WorkspaceFileLinkTarget,
-) {
-  const url = buildAssistantMediaUrl(
+): string {
+  const sessionKey = target.sessionKey ?? state.sessionKey;
+  const agentId = sessionKey ? parseAgentSessionKey(sessionKey)?.agentId : undefined;
+  return buildAssistantMediaUrl(
     target.path,
     state.resourceBasePath ?? "",
     undefined,
     {
-      ...(target.sessionKey ? { sessionKey: target.sessionKey } : {}),
+      ...(sessionKey ? { sessionKey } : {}),
       ...(target.messageEntryId ? { messageId: target.messageEntryId } : {}),
+      ...(agentId ? { agentId } : {}),
     },
     pathDisplayName(target.path),
   );
+}
+
+async function openAssistantMediaHostFile(
+  state: SessionWorkspaceHost,
+  target: WorkspaceFileLinkTarget,
+) {
+  const url = buildHostFileMediaUrl(state, target);
   let blobUrl: string | undefined;
   try {
     // The assistant-media route authenticates with the operator's Bearer credential, not a cookie.
@@ -225,9 +241,17 @@ export function openSessionWorkspaceFile(
   target: WorkspaceFileLinkTarget,
   disposition?: "pinned" | "preview",
 ) {
-  // Fork (N57): route a workspace-external host file to the assistant-media route; the workspace
-  // reader below only resolves paths inside the session workspace.
-  if (!target.relativeTo && HOST_ABSOLUTE_FILE_PATH_RE.test(target.path)) {
+  // Fork (N57): a host-absolute path written in an assistant message (so it carries a messageEntryId
+  // but no session scope and no document context) is a file the agent saved outside the workspace —
+  // route it to the assistant-media reader. Session-scoped links (sessionKey) and workspace/sandbox
+  // absolute paths opened programmatically (no messageEntryId) still go through the workspace reader
+  // below, which resolves and, when appropriate, refuses them with its own message.
+  if (
+    !target.relativeTo &&
+    !target.sessionKey &&
+    target.messageEntryId &&
+    HOST_ABSOLUTE_FILE_PATH_RE.test(target.path)
+  ) {
     void openAssistantMediaHostFile(state, target);
     return;
   }
