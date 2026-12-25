@@ -1664,6 +1664,8 @@ async function prepareCliRunContextWithinReadFence(
       systemPrompt,
       injectedWorkspaceFiles: bootstrapInjectionStats,
       skillsPrompt: preparedSkills.prompt,
+      // Fork (N56): claude-cli loads skills through --plugin-dir, so name them for the Context panel.
+      resolvedSkillNames: params.skillsSnapshot?.resolvedSkills?.map((skill) => skill.name),
       tools: promptTools,
       currentTurn: {
         ...(params.currentInboundEventKind ? { kind: params.currentInboundEventKind } : {}),

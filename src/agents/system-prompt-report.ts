@@ -189,6 +189,8 @@ export function buildSystemPromptReport(params: {
   systemPrompt: string;
   injectedWorkspaceFiles: BootstrapInjectionStat[];
   skillsPrompt: string;
+  /** Fork (N56): resolved skill names for backends (e.g. claude-cli) that inject skills out-of-prompt. */
+  resolvedSkillNames?: readonly string[];
   tools: PromptReportTool[];
   catalogEntries?: readonly ToolSearchCatalogEntry[];
   currentTurn?: SessionSystemPromptReport["currentTurn"];
@@ -198,7 +200,14 @@ export function buildSystemPromptReport(params: {
   const toolsEntries = buildToolsEntries(params.tools, params.catalogEntries);
   const toolsSchemaChars = toolsEntries.reduce((sum, t) => sum + (t.schemaChars ?? 0), 0);
   const skillsPrompt = resolveRenderedSkillsPrompt(params.systemPrompt, params.skillsPrompt);
-  const skillsEntries = parseSkillBlocks(skillsPrompt);
+  // Fork (N56): claude-cli injects skills via --plugin-dir rather than <skill> prompt blocks, so the
+  // rendered prompt has none to parse. Fall back to the resolved skill names so the chat's Context
+  // panel still lists the active skills (their on-plugin-dir char cost is not measured here).
+  const parsedSkillEntries = parseSkillBlocks(skillsPrompt);
+  const skillsEntries =
+    parsedSkillEntries.length > 0
+      ? parsedSkillEntries
+      : (params.resolvedSkillNames ?? []).map((name) => ({ name, blockChars: 0 }));
 
   return {
     source: params.source,

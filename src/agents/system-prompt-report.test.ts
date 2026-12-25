@@ -55,6 +55,21 @@ function expectSkills(systemPrompt: string, rendered: string, skillsPrompt = cat
 }
 
 describe("buildSystemPromptReport", () => {
+  it("lists resolved skill names when the prompt has no <skill> blocks (N56: claude-cli)", () => {
+    const entries = makeReport({
+      skillsPrompt: "",
+      resolvedSkillNames: ["alpha-skill", "beta-skill"],
+    }).skills.entries;
+    expect(entries).toEqual([
+      { name: "alpha-skill", blockChars: 0 },
+      { name: "beta-skill", blockChars: 0 },
+    ]);
+  });
+
+  it("ignores resolved skill names when the prompt has no skills and none are resolved (N56)", () => {
+    expect(makeReport({ skillsPrompt: "" }).skills.entries).toEqual([]);
+  });
+
   it("resolves catalog provenance with linear work and preserves first visible matches", () => {
     const tools = Array.from({ length: 400 }, (_, index) => makeTool(`tool_${index}`));
     let nameReads = 0;
