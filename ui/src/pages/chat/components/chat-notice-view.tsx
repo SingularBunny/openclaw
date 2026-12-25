@@ -32,7 +32,10 @@ function FailureNotice(props: ChatNoticeProps) {
         onRetry={actions()?.onRetry}
         actions={
           actions() && props.recovery?.sessionKey ? (
-            <ChatTurnFailureActions sessionKey={props.recovery.sessionKey} />
+            <ChatTurnFailureActions
+              sessionKey={props.recovery.sessionKey}
+              nativeRetryShown={Boolean(actions()?.onRetry)}
+            />
           ) : undefined
         }
         onOpenModelSetup={

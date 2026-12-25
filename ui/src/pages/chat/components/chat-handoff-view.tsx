@@ -341,22 +341,29 @@ export function ChatRefusalHint(props: {
 }
 
 /** Under a failed turn: Retry the same message with the same answerer, or pick another model. */
-export function ChatTurnFailureActions(props: { sessionKey?: string; messageKey?: string }) {
+export function ChatTurnFailureActions(props: {
+  sessionKey?: string;
+  messageKey?: string;
+  /** Fork (N64): upstream's Try again is shown, so hide the duplicate fork Retry. */
+  nativeRetryShown?: boolean;
+}) {
   const controller = createMemo(() => readChatHandoffController(props.sessionKey));
   return (
     <Show when={controller()}>
       <span class="chat-turn-failure-actions" data-chat-turn-failure-actions>
-        <button
-          class="btn btn--sm"
-          type="button"
-          title={t("chat.handoff.retryTitle")}
-          disabled={controller()?.busy}
-          data-chat-turn-retry
-          onClick={() => controller()?.retry(props.messageKey)}
-        >
-          <Icon name="repeat" />
-          {t("chat.handoff.retry")}
-        </button>
+        <Show when={!props.nativeRetryShown}>
+          <button
+            class="btn btn--sm"
+            type="button"
+            title={t("chat.handoff.retryTitle")}
+            disabled={controller()?.busy}
+            data-chat-turn-retry
+            onClick={() => controller()?.retry(props.messageKey)}
+          >
+            <Icon name="repeat" />
+            {t("chat.handoff.retry")}
+          </button>
+        </Show>
         <button
           class="btn btn--sm btn--ghost"
           type="button"

@@ -53,16 +53,26 @@ function draw(recovery: Parameters<typeof ChatNotice>[0]["recovery"]) {
   return container;
 }
 
-it("adds Retry and Choose another model beside upstream's Try again on the latest failure", () => {
+// Fork (N64): the fork Retry duplicates upstream's Try again, so it is hidden when Try again shows;
+// Choose another model (no upstream equivalent) stays.
+it("hides the duplicate fork Retry beside upstream's Try again, keeping Choose another model", () => {
   const chat = controller("agent:main:failure-1");
   const onRetryRun = vi.fn();
   const container = draw({ sessionKey: chat.sessionKey, failureActionsRunId: "run-a", onRetryRun });
   expect(container.querySelector(".chat-run-failure__retry")).not.toBeNull();
-  container.querySelector<HTMLButtonElement>("[data-chat-turn-retry]")!.click();
-  expect(chat.retry).toHaveBeenCalledOnce();
-  expect(onRetryRun).not.toHaveBeenCalled();
+  expect(container.querySelector("[data-chat-turn-retry]")).toBeNull();
   container.querySelector<HTMLButtonElement>("[data-chat-turn-choose-model]")!.click();
   expect(chat.chooseAnotherModel).toHaveBeenCalledOnce();
+});
+
+// Fork (N64): without upstream's Try again, the fork Retry is the only retry — it must stay, or a
+// failed turn is left with no way to retry (the "error with no retry button" case).
+it("keeps the fork Retry when upstream offers no Try again", () => {
+  const chat = controller("agent:main:failure-1b");
+  const container = draw({ sessionKey: chat.sessionKey, failureActionsRunId: "run-a" });
+  expect(container.querySelector(".chat-run-failure__retry")).toBeNull();
+  container.querySelector<HTMLButtonElement>("[data-chat-turn-retry]")!.click();
+  expect(chat.retry).toHaveBeenCalledOnce();
 });
 
 it("shows no fork buttons on an older failure or while a run is active", () => {
