@@ -17,13 +17,21 @@ export function resolveSessionBrowseRoots(params: {
   spawnedCwd?: string | undefined;
   acpCwd?: string | undefined;
   acpSpawnCwd?: string | undefined;
+  /** Fork: folders the owner declares for the agent (agents.entries.<id>.fileRoots). */
+  extraRoots?: readonly string[] | undefined;
 }): string[] {
   if (!params.root) {
     return [];
   }
   const root = path.resolve(params.root);
   const roots: string[] = [];
-  for (const candidate of [params.acpCwd, params.acpSpawnCwd, params.runCwd, params.spawnedCwd]) {
+  for (const candidate of [
+    params.acpCwd,
+    params.acpSpawnCwd,
+    params.runCwd,
+    params.spawnedCwd,
+    ...(params.extraRoots ?? []),
+  ]) {
     const trimmed = candidate?.trim();
     if (!trimmed || !path.isAbsolute(trimmed)) {
       continue;

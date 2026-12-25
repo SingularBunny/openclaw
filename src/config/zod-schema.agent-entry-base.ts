@@ -87,6 +87,9 @@ export const AgentEntryBaseSchema = z.strictObject({
   description: z.string().optional(),
   workspace: z.string().optional(),
   cwd: z.string().optional(),
+  // Fork: folders besides the workspace and cwd where this agent's skills work. Files the agent
+  // links there, relative to such a folder, open in the chat under the session's host-read authority.
+  fileRoots: z.array(z.string().trim().min(1)).optional(),
   agentDir: z.string().optional(),
   model: AgentModelSchema.optional(),
   utilityModel: AgentModelSchema.optional(),

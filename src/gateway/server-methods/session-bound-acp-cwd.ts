@@ -54,6 +54,19 @@ export function resolveAgentAcpSpawnCwd(cfg: OpenClawConfig, agentId: string): s
 }
 
 /**
+ * Fork: the owner-declared folders of an agent (`agents.entries.<id>.fileRoots`), where a skill
+ * works outside the chat's workspace and cwds. Files the agent links there resolve under the same
+ * host-read authority as other out-of-workspace files.
+ */
+export function resolveAgentFileRoots(cfg: OpenClawConfig, agentId: string): string[] {
+  const configured = resolveAgentEntry(cfg, agentId)?.fileRoots ?? [];
+  return configured
+    .map((entry) => entry?.trim())
+    .filter((entry): entry is string => Boolean(entry))
+    .map((entry) => resolveUserPath(entry));
+}
+
+/**
  * Fork (F34, F108): the session's browse roots: bound ACP cwd, the agent's configured ACP working
  * folder (`agents.entries.<id>.acp.cwd`, for replies of an ACP agent no longer bound), agent run
  * cwd, session cwd.
@@ -71,5 +84,6 @@ export async function resolveSessionFolderBrowseRoots(params: {
     acpSpawnCwd: resolveAgentAcpSpawnCwd(params.cfg, params.agentId),
     runCwd: resolveAgentRunCwd(params.cfg, params.agentId),
     spawnedCwd: params.spawnedCwd,
+    extraRoots: resolveAgentFileRoots(params.cfg, params.agentId),
   });
 }

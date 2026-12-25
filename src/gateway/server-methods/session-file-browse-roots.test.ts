@@ -31,6 +31,30 @@ describe("resolveSessionBrowseRoots", () => {
     expect(resolveSessionBrowseRoots({ root: "/w", runCwd: "/w..x" })).toEqual(["/w..x"]);
     expect(resolveSessionBrowseRoots({ root: undefined, runCwd: "/x" })).toEqual([]);
   });
+
+  // Fork: folders the owner declares for an agent (agents.entries.<id>.fileRoots), where a skill
+  // works outside the chat's workspace and cwds.
+  it("includes configured extra roots outside the workspace, filtered and deduped", () => {
+    expect(
+      resolveSessionBrowseRoots({
+        root: "/w",
+        runCwd: "/w",
+        spawnedCwd: "/w",
+        extraRoots: ["/home/u/.config/skill-area", "/w/inside", "rel/dir", "/home/u/.config/skill-area"],
+      }),
+    ).toEqual(["/home/u/.config/skill-area"]);
+  });
+
+  it("orders the run and spawned cwds before configured extra roots", () => {
+    expect(
+      resolveSessionBrowseRoots({
+        root: "/w",
+        runCwd: "/run",
+        spawnedCwd: "/w",
+        extraRoots: ["/extra"],
+      }),
+    ).toEqual(["/run", "/extra"]);
+  });
 });
 
 describe("selectSessionBrowseRoot", () => {
