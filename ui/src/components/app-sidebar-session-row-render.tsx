@@ -7,6 +7,7 @@ import { writeCatalogReorderDragData } from "../lib/sessions/drag-fork.ts";
 import { writeSessionDragData } from "../lib/sessions/drag.ts";
 import { canArchiveSessionRow, resolveUiConfiguredMainKey } from "../lib/sessions/session-key.ts";
 import { renderHoverMarquee } from "../lib/solid/hover-marquee.tsx";
+import { createAutomationNextRunLabel } from "./sidebar-session-next-run.ts";
 import type {
   CatalogBackingSessionDisplay,
   CatalogRowControls,
@@ -52,6 +53,11 @@ function renderRecentSessionRow(params: RecentSessionParams) {
     display = createMemo(() => params.display),
     listItem = createMemo(() => params.listItem ?? true),
     icon = createMemo(() => params.icon);
+  // Fork (N48): compact next-run countdown under the name for a cron automation chat.
+  const nextRunLabel = createAutomationNextRunLabel(
+    params.host.sessionDataContext?.sidebarAttention,
+    session().key,
+  );
   const personallyPinned = createMemo(() =>
     host().sessionOrganizer.isPersonalSessionPin(session().key),
   );
@@ -295,6 +301,9 @@ function renderRecentSessionRow(params: RecentSessionParams) {
             </Show>
           </span>
           <span class="sidebar-recent-session__details">
+            <Show when={nextRunLabel()}>
+              <span class="sidebar-recent-session__next-run">{nextRunLabel()}</span>
+            </Show>
             <Show when={session().channelPresentation}>
               {(channel) => (
                 <span class="sidebar-recent-session__channel">

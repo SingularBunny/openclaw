@@ -15,6 +15,8 @@ import {
   isCronInventoryInvalidation,
 } from "../lib/cron/inventory-connection.ts";
 import { loadCompactCronJobsPage } from "../lib/cron/jobs.ts";
+import type { AutomationNextRun } from "../lib/cron/automation-next-run.ts";
+import { resolveSessionAutomationNextRun } from "../lib/cron/automation-next-run-session.ts";
 import { createInitialCronState, loadCronStatus } from "../lib/cron/state.ts";
 import { isGatewayAvailable } from "../lib/gateway-availability.ts";
 import { modelAuthEventInvalidates } from "../lib/model-auth-request-state.ts";
@@ -171,6 +173,12 @@ export class SidebarAttentionStoreOwner implements StoreOwner {
             entry.dismissal.kind === "outbox" && this.reviewedOutbox.has(entry.dismissal.signature)
           )),
     );
+  }
+
+  // Fork (N48): the sidebar already loads cron jobs for attention; reuse them to tell any automation
+  // chat row when it next runs. Reads the current snapshot; the row re-reads on this store's change.
+  automationNextRun(sessionKey: string | null | undefined, nowMs: number): AutomationNextRun {
+    return resolveSessionAutomationNextRun(this.cronJobs, sessionKey, nowMs);
   }
 
   private owner(): SidebarAttentionOwner {

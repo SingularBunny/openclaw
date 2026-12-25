@@ -3800,6 +3800,17 @@ html.openclaw-native-web-chrome
   line-height: 18px;
 }
 
+/* Fork (N48): the automation chat's next-run countdown, muted beside the name. */
+.sidebar-recent-session__next-run {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding-inline-start: 6px;
+  color: var(--text-muted, inherit);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 18px;
+}
+
 .sidebar-recent-session__details-endcap {
   display: inline-flex;
   align-items: center;

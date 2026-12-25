@@ -6,6 +6,7 @@ import {
   type SidebarAttentionDismissal,
 } from "../components/sidebar-attention-dismissals.ts";
 import type { SidebarInboxEntry } from "../components/sidebar-attention-entries.ts";
+import type { AutomationNextRun } from "../lib/cron/automation-next-run.ts";
 import type { AgentCapability } from "../lib/agents/index.ts";
 import type { AgentSelectionCapability } from "./agent-selection.ts";
 import type { ConnectionBootstrapCoordinator } from "./connection-bootstrap.ts";
@@ -26,6 +27,7 @@ export type SidebarAttentionStoreSources = {
 export type SidebarAttentionStoreOwner = {
   readonly entries: readonly SidebarInboxEntry[];
   readonly mentions: MentionsCapability;
+  automationNextRun(sessionKey: string | null | undefined, nowMs: number): AutomationNextRun;
   dismiss(dismissal: SidebarAttentionDismissal): void;
   syncDismissals(): void;
   dispose(): void;
@@ -60,6 +62,9 @@ export function createSidebarAttentionStore(sources: SidebarAttentionStoreSource
   return {
     get entries() {
       return owner?.entries ?? [];
+    },
+    automationNextRun(sessionKey: string | null | undefined, nowMs: number): AutomationNextRun {
+      return owner?.automationNextRun(sessionKey, nowMs) ?? { kind: "none" };
     },
     activate(Owner: SidebarAttentionStoreOwnerConstructor) {
       owner ??= new Owner(sources, listeners.publish);
