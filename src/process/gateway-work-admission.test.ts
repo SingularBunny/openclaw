@@ -21,9 +21,11 @@ import {
   getGatewayShutdownCleanupSignal,
   getGatewaySuspendAdmissionPhase,
   isGatewayRestartDrainError,
+  isGatewayRestartDraining,
   isGatewaySubordinateWorkAdmissionClosed,
   isGatewayWorkAdmissionClosed,
   markGatewayRestartDraining,
+  unmarkGatewayRestartDraining,
   onGatewaySuspendAdmissionChange,
   retainGatewayRootWorkAdmissionContinuationScope,
   resetGatewayWorkAdmission,
@@ -43,6 +45,49 @@ import { runWithGatewayRootWorkAdmissionForTest } from "./gateway-work-admission
 
 beforeEach(resetGatewayWorkAdmission);
 afterEach(resetGatewayWorkAdmission);
+
+// Fork (N54): cancelling an in-progress restart drain returns the gateway to service without
+// losing running turns, as long as shutdown cleanup has not yet begun.
+it("cancels an in-progress restart drain and reopens admission with a fresh drain signal", () => {
+  markGatewayRestartDraining();
+  const drainedSignal = getGatewayRestartDrainSignal();
+  expect(isGatewayWorkAdmissionClosed()).toBe(true);
+  expect(drainedSignal.aborted).toBe(true);
+
+  expect(unmarkGatewayRestartDraining()).toBe(true);
+  expect(isGatewayRestartDraining()).toBe(false);
+  expect(isGatewayWorkAdmissionClosed()).toBe(false);
+  expect(getGatewayRestartDrainSignal()).not.toBe(drainedSignal);
+  expect(getGatewayRestartDrainSignal().aborted).toBe(false);
+});
+
+it("refuses to cancel the drain once shutdown cleanup has begun", () => {
+  markGatewayRestartDraining();
+  beginGatewayShutdownCleanup();
+  expect(unmarkGatewayRestartDraining()).toBe(false);
+  expect(isGatewayWorkAdmissionClosed()).toBe(true);
+});
+
+it("does nothing when the gateway is not draining", () => {
+  expect(unmarkGatewayRestartDraining()).toBe(false);
+  expect(isGatewayWorkAdmissionClosed()).toBe(false);
+});
+
+it("keeps running root work alive when its drain is cancelled", async () => {
+  const hold = createDeferredCore<void>();
+  let countDuringCancel = -1;
+  const running = runWithGatewayIndependentRootWorkAdmission(async () => {
+    markGatewayRestartDraining();
+    expect(unmarkGatewayRestartDraining()).toBe(true);
+    countDuringCancel = getActiveGatewayRootWorkCount();
+    await hold.promise;
+  });
+  await nextTurn();
+  expect(countDuringCancel).toBe(1);
+  expect(isGatewayWorkAdmissionClosed()).toBe(false);
+  hold.resolve();
+  await running;
+});
 
 const continuations = [
   { kind: "independent", runContinuation: runWithGatewayIndependentRootWorkContinuation },

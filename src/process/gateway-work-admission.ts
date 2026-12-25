@@ -338,6 +338,30 @@ export function markGatewayRestartDraining(reason: GatewayDrainReason = "restart
 }
 
 /**
+ * Fork (N54): cancels an in-progress restart drain while it is still only waiting for turns, so the
+ * gateway returns to service without losing running work. Refuses once shutdown cleanup has begun
+ * (the point of no return, when turns are already being torn down). Unlike resetGatewayWorkAdmission
+ * it preserves active root work: the running turns are exactly what the cancel is protecting. Returns
+ * true when a drain was cancelled, false when there was nothing cancellable.
+ */
+export function unmarkGatewayRestartDraining(): boolean {
+  if (GATEWAY_WORK_ADMISSION_STATE.restartDrainReason === undefined) {
+    return false;
+  }
+  if (GATEWAY_WORK_ADMISSION_STATE.shutdownCleanupController.signal.aborted) {
+    return false;
+  }
+  GATEWAY_WORK_ADMISSION_STATE.restartDrainReason = undefined;
+  // The drained controller is already aborted; resumed work must see a clean signal.
+  GATEWAY_WORK_ADMISSION_STATE.restartDrainController = new AbortController();
+  GATEWAY_WORK_ADMISSION_STATE.restartSignalPending = false;
+  GATEWAY_WORK_ADMISSION_STATE.restartSignalGeneration += 1;
+  resolveSuspendOpenWaiters();
+  admissionLog.info("admission reopened: restart drain cancelled");
+  return true;
+}
+
+/**
  * Blocks suspension across signal emission until the run loop starts restart drain.
  * Returns null when another owner already holds the fence or one-way drain is active.
  * Callers must not invent a stand-in lease: a dead rollback handle is how the fence

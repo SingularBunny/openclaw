@@ -91,7 +91,7 @@ type AgentTurnWaitRequest = Pick<
   "action" | "acceptedAtMs" | "restartIntent" | "foregroundUpdate"
 >;
 
-export type AgentTurnWaitOutcome = "off" | "idle" | "timeout" | "forced";
+export type AgentTurnWaitOutcome = "off" | "idle" | "timeout" | "forced" | "cancelled";
 
 /**
  * Waits for running agent turns before the shutdown closes the Gateway. Call it after admission
@@ -113,6 +113,8 @@ export async function waitForAgentTurnsBeforeShutdown(params: {
   now?: () => number;
   pollMs?: number;
   noticePollMs?: number;
+  /** Fork (N54): aborts the wait with the "cancelled" outcome so a cancelled restart can resume. */
+  cancelSignal?: AbortSignal;
 }): Promise<AgentTurnWaitOutcome> {
   const wait = resolveRestartAgentRunWait(params.env);
   if (!wait || skipsAgentTurnWait(params.request)) {
@@ -145,7 +147,13 @@ export async function waitForAgentTurnsBeforeShutdown(params: {
   const { logger } = params;
   let stopping = params.request.action === "stop";
   let forced = false;
+  let cancelled = false;
   let wake: (() => void) | undefined;
+  const onCancel = () => {
+    cancelled = true;
+    wake?.();
+  };
+  params.cancelSignal?.addEventListener("abort", onCancel, { once: true });
 
   const describe = () => {
     const blockers = snapshot.blockers
@@ -205,6 +213,13 @@ export async function waitForAgentTurnsBeforeShutdown(params: {
         outcome = "forced";
         break;
       }
+      if (cancelled) {
+        outcome = "cancelled";
+        logger.info(
+          `restart drain cancelled after ${Math.round(at - startedAt)}ms; resuming with ${describe()}`,
+        );
+        break;
+      }
       if (at >= waitUntil) {
         outcome = "timeout";
         logger.warn(
@@ -230,7 +245,7 @@ export async function waitForAgentTurnsBeforeShutdown(params: {
           resolve();
         };
       });
-      if (forced) {
+      if (forced || cancelled) {
         continue;
       }
       snapshot = inspect();
@@ -246,8 +261,10 @@ export async function waitForAgentTurnsBeforeShutdown(params: {
     for (const [signal, listener] of listeners) {
       signals.removeListener(signal, listener);
     }
-    // A restart shows "restarting now"; a stop ends with the disconnect.
-    if (stopping) {
+    params.cancelSignal?.removeEventListener("abort", onCancel);
+    // A restart shows "restarting now"; a stop ends with the disconnect; a cancel resumes, so the
+    // restart notice is cleared like a stop (nothing is restarting).
+    if (stopping || cancelled) {
       notice.clear();
     } else {
       notice.restarting();

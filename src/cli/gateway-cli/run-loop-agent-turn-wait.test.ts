@@ -89,7 +89,7 @@ describe("agent-turn wait before shutdown", () => {
 
   const start = (
     request: Partial<GatewayRunSignalRequest> & Pick<GatewayRunSignalRequest, "action">,
-    opts: { env?: string; shutdownDeadline?: number } = {},
+    opts: { env?: string; shutdownDeadline?: number; cancelSignal?: AbortSignal } = {},
   ) => {
     const state: { outcome?: AgentTurnWaitOutcome } = {};
     void waitForAgentTurnsBeforeShutdown({
@@ -106,9 +106,23 @@ describe("agent-turn wait before shutdown", () => {
       now: Date.now,
       pollMs: 1_000,
       noticePollMs: 1_000,
+      cancelSignal: opts.cancelSignal,
     }).then((outcome) => (state.outcome = outcome));
     return state;
   };
+
+  // Fork (N54): a cancel aborts the wait, so a cancelled restart returns the gateway to service.
+  it("ends with 'cancelled' when the cancel signal aborts while waiting, and clears the notice", async () => {
+    const controller = new AbortController();
+    const state = start({ action: "restart" }, { cancelSignal: controller.signal });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(state.outcome).toBeUndefined();
+    expect(getGatewayRestartNotice()).toMatchObject({ phase: "draining" });
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(state.outcome).toBe("cancelled");
+    expect(getGatewayRestartNotice()).toBeNull();
+  });
 
   it("keeps upstream's immediate close when the wait is off or the request is forced", async () => {
     const unset = start({ action: "stop" }, { env: "" });
